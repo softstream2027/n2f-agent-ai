@@ -15,9 +15,9 @@
   </parent>
 
   <groupId>com.softstream</groupId>
-  <artifactId>axelor-expense-ai</artifactId>
+  <artifactId>n2f-agent-ai</artifactId>
   <version>0.0.1-SNAPSHOT</version>
-  <name>axelor-expense-ai</name>
+  <name>n2f-agent-ai</name>
 
   <properties>
     <java.version>17</java.version>

@@ -1,4 +1,4 @@
-# axelor-expense-ai
+# n2f-agent-ai
 
 Agent Spring AI pour consulter les données Axelor via un serveur MCP Streamable HTTP.
 
@@ -32,7 +32,7 @@ curl -fsS http://localhost:3000/health
 ## Démarrer l’application Spring
 
 ```bash
-cd /home/audaxis/Documents/axelor/Chaima/axelor-expense-ai
+cd /home/audaxis/Documents/axelor/Chaima/n2f-agent-ai
 
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 export PATH="$JAVA_HOME/bin:$PATH"
@@ -53,3 +53,48 @@ curl -s -X POST http://localhost:8080/api/chat \
 ```
 
 Les outils MCP sont découverts automatiquement au démarrage. Les réponses ne doivent contenir que des données obtenues via ces outils.
+
+## Docker
+
+Build and run the application with Docker Compose:
+
+```bash
+export AI_API_KEY="votre-clé-api"
+export AXELOR_MCP_URL="http://host.docker.internal:3000"
+
+docker compose up --build -d
+curl -s -X POST http://localhost:8080/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Liste les détails des notes de frais"}'
+```
+
+The Compose configuration uses:
+
+- Docker Hub namespace: `softstream2027`
+- Image name: `n2f-agent-ai`
+- Default image: `softstream2027/n2f-agent-ai:latest`
+- Application port: `8080`
+
+To run a published image without rebuilding locally:
+
+```bash
+export AI_API_KEY="votre-clé-api"
+docker compose pull
+docker compose up -d
+```
+
+Stop the container with:
+
+```bash
+docker compose down
+```
+
+## GitHub Actions / Docker Hub
+
+The workflow `.github/workflows/docker-publish.yml` builds the image on pull requests and pushes it to Docker Hub for `main` branch pushes and `v*` tags.
+
+Add this GitHub repository secret:
+
+- `DOCKERHUB_TOKEN`: Docker Hub access token
+
+The Docker Hub username is the namespace `softstream2027` configured in the workflow. Published tags include `latest`, branch/tag names, and the commit SHA.

@@ -1,6 +1,6 @@
 spring:
   application:
-    name: axelor-expense-ai
+    name: n2f-agent-ai
   ai:
     openai:
       api-key: ${AI_API_KEY}
