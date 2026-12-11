@@ -47,7 +47,7 @@ mvn spring-boot:run
 ## Tester
 
 ```bash
-curl -s -X POST http://localhost:8080/api/chat \
+curl -s -X POST http://localhost:3001/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"message":"Liste les détails des notes de frais"}'
 ```
@@ -63,7 +63,7 @@ export AI_API_KEY="votre-clé-api"
 export AXELOR_MCP_URL="http://host.docker.internal:3000"
 
 docker compose up --build -d
-curl -s -X POST http://localhost:8080/api/chat \
+curl -s -X POST http://localhost:3001/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"message":"Liste les détails des notes de frais"}'
 ```
@@ -73,7 +73,7 @@ The Compose configuration uses:
 - Docker Hub namespace: `softstream2027`
 - Image name: `n2f-agent-ai`
 - Default image: `softstream2027/n2f-agent-ai:latest`
-- Application port: `8080`
+- Application port: `3001`
 
 To run a published image without rebuilding locally:
 

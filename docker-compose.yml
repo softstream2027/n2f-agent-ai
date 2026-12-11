@@ -5,8 +5,9 @@ services:
       dockerfile: Dockerfile
     image: ${DOCKERHUB_NAMESPACE:-softstream2027}/${IMAGE_NAME:-n2f-agent-ai}:latest
     ports:
-      - "3000:3000"
+      - "3001:3001"
     environment:
+      SERVER_PORT: ${SERVER_PORT:-3001}
       AI_API_KEY: ${AI_API_KEY:?Set AI_API_KEY in your environment}
       LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
       AXELOR_MCP_URL: ${AXELOR_MCP_URL:-http://host.docker.internal:3000}
