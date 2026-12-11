@@ -59,14 +59,23 @@ Les outils MCP sont découverts automatiquement au démarrage. Les réponses ne 
 Build and run the application with Docker Compose:
 
 ```bash
-export AI_API_KEY="votre-clé-api"
-export AXELOR_MCP_URL="http://host.docker.internal:3000"
-
-docker compose up --build -d
-curl -s -X POST http://localhost:3001/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"Liste les détails des notes de frais"}'
+cp .env.example .env
 ```
+
+Then set the API key in `.env`:
+
+```dotenv
+AI_API_KEY=votre-clé-api
+AXELOR_MCP_URL=http://host.docker.internal:3000
+```
+
+Docker Compose reads `.env` automatically, so no `export` is needed:
+
+```bash
+docker compose up --build -d
+```
+
+The `.env` file is ignored by Git and must not be committed. For `mvn spring-boot:run`, `.env` is not loaded automatically by Spring Boot; set `AI_API_KEY` in the terminal or IDE environment.
 
 The Compose configuration uses:
 
@@ -78,9 +87,13 @@ The Compose configuration uses:
 To run a published image without rebuilding locally:
 
 ```bash
-export AI_API_KEY="votre-clé-api"
+cp .env.example .env
+# Edit AI_API_KEY in .env
 docker compose pull
 docker compose up -d
+curl -s -X POST http://localhost:3001/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Liste les détails des notes de frais"}'
 ```
 
 Stop the container with:
