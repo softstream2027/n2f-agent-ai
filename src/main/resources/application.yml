@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: axelor-expense-ai
+  ai:
+    openai:
+      api-key: ${AI_API_KEY}
+      base-url: https://api.groq.com/openai
+      chat:
+        options:
+          model: ${LLM_MODEL:openai/gpt-oss-20b}
+          temperature: 0.0
+
+    mcp:
+      client:
+        enabled: true
+        type: SYNC
+        initialized: true
+        request-timeout: ${MCP_REQUEST_TIMEOUT:30s}
+        streamable-http:
+          connections:
+            axelor:
+              url: ${AXELOR_MCP_URL:http://localhost:3000}
+              endpoint: ${AXELOR_MCP_ENDPOINT:/mcp}
+
+app:
+  mcp:
+    expense-tool-name: ${EXPENSE_TOOL_NAME:search_expenses,search_expense_lines}
+
+logging:
+  level:
+    com.softstream.expenseai: INFO
