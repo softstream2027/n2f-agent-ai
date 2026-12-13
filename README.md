@@ -1,113 +1,120 @@
+Vu votre connexion, je vous conseille Gemini plutôt qu'Ollama : rien à télécharger, et une offre gratuite permet de tester gemini-embedding-001.
+developers.googleblog.com
+
+1. Créez une clé dans Google AI Studio.
+
+https://aistudio.google.com/api-keys
+2. Modifiez le .env (remplacez les lignes existantes) :
+GEMINI_API_KEY=AQ.....
+EMBEDDING_API_KEY=AQ.....
+EMBEDDING_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+EMBEDDING_MODEL=gemini-embedding-001
+EMBEDDING_DIMENSIONS=1536
+SPRING_AI_OPENAI_EMBEDDING_EMBEDDINGSPATH=/embeddings
+SPRING_AI_OPENAI_EMBEDDING_OPTIONS_DIMENSIONS=1536
+
+Les deux dernières lignes adaptent Spring à l'adresse de Gemini et demandent des vecteurs de taille 1536. La même clé sert aussi à lire les justificatifs.
+
+docker-compose stop agent
+set -a; source .env; set +a
+mvn spring-boot:run
+
+export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+export PATH=$JAVA_HOME/bin:$PATH
+
+sudo systemctl stop postgresql
+sudo ss -ltnp | grep ':5432'
+
+
+set -a; source .env; set +a
+docker-compose up -d
+docker-compose ps
+mvn clean spring-boot:run
+docker-compose logs --tail=50
+
+
+curl -sS -X POST http://localhost:3001/api/v1/chat   -H "Content-Type: application/json"   -H "X-API-Key: $AGENT_API_KEY"   -H "X-User-Id: chaima"   -d '{"message":"Je suis Ben Abbes Bassem. . Liste mes dernières notes de frais","conversationId":"test-1"}'
+
+
 # n2f-agent-ai
 
-Agent Spring AI pour consulter les données Axelor via un serveur MCP Streamable HTTP.
+Agent IA pour la gestion des notes de frais Axelor (Spring Boot 3.5, Spring AI 1.1, Java 21).
 
-## Prérequis
+| Besoin | Solution |
+|---|---|
+| Repondre a toute question sur les notes de frais Axelor | `ChatClient` + outils MCP Axelor (liste blanche, lecture seule par defaut) |
+| Lire une photo ou un PDF et remplir les champs | `POST /api/v1/expenses/scan` : entree multimodale, sortie structuree, validation deterministe |
+| RAG | pgvector + ingestion Tika ; la politique de notes de frais est consultee par un outil (`searchExpensePolicy`) |
+| Multi-modeles | `agent.providers` : OpenAI, Groq, Gemini, Ollama... un bloc YAML par fournisseur, sans code |
+| Memoire | `MessageChatMemoryAdvisor` + repository JDBC (conversations persistantes) |
 
-- Java 17
-- Maven
-- Serveur MCP disponible sur `http://localhost:3000/mcp`
-- Clé API Groq/OpenAI compatible
+## Architecture
 
-## Démarrage du serveur MCP
+```
+App mobile ──X-API-Key──> Agent (Spring AI)
+                           ├─ ChatClients : un client par fournisseur (endpoint compatible OpenAI)
+                           ├─ AssistantService : prompt + memoire JDBC + outils MCP + PolicyTools
+                           ├─ ReceiptScanService : image/PDF -> ReceiptExtraction -> ExpenseDraftValidator -> ExpenseDraft
+                           └─ KnowledgeIngestionService : Tika -> TokenTextSplitter -> pgvector
+                    MCP (streamable-http) ──> Axelor        PostgreSQL + pgvector
+```
 
-Depuis le projet du serveur MCP :
+Principe de securite : **l'agent n'ecrit jamais dans Axelor**. Le scan renvoie un brouillon ; l'utilisateur le relit et le valide dans l'ecran de saisie de l'application.
+
+## Demarrage
 
 ```bash
-cd /home/audaxis/Documents/axelor/Chaima/n2f-mcp-server
-export AXELOR_BASE_URL="https://votre-instance-axelor"
-export AXELOR_USERNAME="votre-utilisateur"
-export AXELOR_PASSWORD="votre-mot-de-passe"
-docker-compose up -d --build
+cp .env.example .env        # renseigner DB_PASSWORD, AGENT_API_KEY, une cle LLM, l'URL MCP
+docker compose up -d db
+mvn spring-boot:run         # ou : docker compose up --build
 ```
 
-Ne placez aucun mot de passe ou clé API dans le dépôt Git. Utilisez les variables d’environnement.
+Au demarrage, le log liste les outils MCP decouverts et indique `[expose]` / `[masque]`.
+Ajustez `AGENT_ALLOWED_TOOLS` d'apres cette liste.
 
-## Vérifier le serveur MCP
+## API (en-tete `X-API-Key`, et `X-User-Id` optionnel pour isoler les conversations)
 
 ```bash
-curl -fsS http://localhost:3000/health
+# Chat
+curl -X POST localhost:3001/api/v1/chat -H "X-API-Key: $K" -H "X-User-Id: u42" -H "Content-Type: application/json" \
+  -d '{"message":"Combien de notes de frais en attente ?","provider":"groq"}'
+
+# Flux SSE
+curl -N -X POST localhost:3001/api/v1/chat/stream -H "X-API-Key: $K" -H "Content-Type: application/json" \
+  -d '{"message":"Resume mes depenses de novembre","conversationId":"abc"}'
+
+# Scan d'un justificatif (JPEG, PNG, WEBP ou PDF, 10 Mo max)
+curl -X POST localhost:3001/api/v1/expenses/scan -H "X-API-Key: $K" -F file=@ticket.jpg
+
+# Indexer la politique de notes de frais (cle admin)
+curl -X POST localhost:3001/api/v1/knowledge/documents -H "X-API-Key: $ADMIN" -F file=@politique.pdf
 ```
 
-## Démarrer l’application Spring
+Cote React Native (ne pas fixer le Content-Type, `fetch` ajoute la boundary) :
 
-```bash
-cd /home/audaxis/Documents/axelor/Chaima/n2f-agent-ai
-
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-export PATH="$JAVA_HOME/bin:$PATH"
-export AI_API_KEY="votre-clé-api"
-export AXELOR_MCP_URL="http://localhost:3000"
-export AXELOR_MCP_ENDPOINT="/mcp"
-export EXPENSE_TOOL_NAME="search_expenses,search_expense_lines"
-
-mvn spring-boot:run
+```ts
+const form = new FormData();
+form.append('file', {uri, name: 'receipt.jpg', type: 'image/jpeg'} as any);
+const res = await fetch(`${AGENT_URL}/api/v1/expenses/scan`, {method: 'POST', headers: {'X-API-Key': key}, body: form});
+const {draft} = await res.json(); // pre-remplir le formulaire avec draft, signaler draft.missingFields
 ```
 
-## Tester
+## A adapter a votre Axelor
 
-```bash
-curl -s -X POST http://localhost:3001/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"Liste les détails des notes de frais"}'
-```
+- `agent.expense.categories` : doit correspondre aux types de frais (produits) d'Axelor.
+- `agent.mcp.allowed-tools` : noms reels de vos outils MCP.
+- Prompts : `src/main/resources/prompts/`.
 
-Les outils MCP sont découverts automatiquement au démarrage. Les réponses ne doivent contenir que des données obtenues via ces outils.
+## Points d'attention
 
-## Docker
+- **Cle d'API dans l'app mobile** : elle peut etre extraite. En production, passez par votre backend ou une passerelle qui authentifie l'utilisateur (JWT) et ajoute `X-User-Id`.
+- **Un Axelor par deploiement** : l'URL MCP est unique. Plusieurs clients = une instance de l'agent par client (ou une resolution MCP par requete, a developper).
+- **Vision** : seuls les fournisseurs `vision: true` peuvent scanner. Les photos sont reduites a 2000 px ; l'orientation EXIF n'est pas corrigee.
+- **Dimensions pgvector** : changer de modele d'embedding impose de recreer la table `n2f_knowledge` (ou d'en changer le nom) et de reindexer.
+- **Donnees envoyees aux LLM** : tickets et reponses MCP partent chez le fournisseur choisi. Verifiez RGPD et contrats ; Ollama permet de rester en local.
+- **Memoire** : aucune purge automatique de la table de conversations ; prevoyez une retention.
+- **Non fournis** : limitation de debit, authentification utilisateur, evaluation de la qualite des reponses.
 
-Build and run the application with Docker Compose:
+## Migration vers Spring AI 2.x
 
-```bash
-cp .env.example .env
-```
-
-Then set the API key in `.env`:
-
-```dotenv
-AI_API_KEY=votre-clé-api
-AXELOR_MCP_URL=http://host.docker.internal:3000
-```
-
-Docker Compose reads `.env` automatically, so no `export` is needed:
-
-```bash
-docker compose up --build -d
-```
-
-The `.env` file is ignored by Git and must not be committed. For `mvn spring-boot:run`, `.env` is not loaded automatically by Spring Boot; set `AI_API_KEY` in the terminal or IDE environment.
-
-The Compose configuration uses:
-
-- Docker Hub namespace: `softstream2027`
-- Image name: `n2f-agent-ai`
-- Default image: `softstream2027/n2f-agent-ai:latest`
-- Application port: `3001`
-
-To run a published image without rebuilding locally:
-
-```bash
-cp .env.example .env
-# Edit AI_API_KEY in .env
-docker compose pull
-docker compose up -d
-curl -s -X POST http://localhost:3001/api/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message":"Liste les détails des notes de frais"}'
-```
-
-Stop the container with:
-
-```bash
-docker compose down
-```
-
-## GitHub Actions / Docker Hub
-
-The workflow `.github/workflows/docker-publish.yml` builds the image on pull requests and pushes it to Docker Hub for `main` branch pushes and `v*` tags.
-
-Add this GitHub repository secret:
-
-- `DOCKERHUB_TOKEN`: Docker Hub access token
-
-The Docker Hub username is the namespace `softstream2027` configured in the workflow. Published tags include `latest`, branch/tag names, and the commit SHA.
+Spring AI 2.x exige Spring Boot 4 et change plusieurs API (MCP, Jackson 3, etc.). Migrez apres avoir stabilise cette base, en suivant les notes de migration officielles.

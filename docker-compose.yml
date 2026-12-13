@@ -1,19 +1,31 @@
 services:
-  n2f-agent-ai:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: ${DOCKERHUB_NAMESPACE:-softstream2027}/${IMAGE_NAME:-n2f-agent-ai}:latest
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: n2f_agent
+      POSTGRES_USER: n2f
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?definir DB_PASSWORD dans .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5437:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U n2f -d n2f_agent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  agent:
+    build: .
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/n2f_agent
+      DB_USER: n2f
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "3001:3001"
-    environment:
-      SERVER_PORT: ${SERVER_PORT:-3001}
-      AI_API_KEY: ${AI_API_KEY:?Set AI_API_KEY in your environment}
-      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
-      AXELOR_MCP_URL: ${AXELOR_MCP_URL:-http://host.docker.internal:3000}
-      AXELOR_MCP_ENDPOINT: ${AXELOR_MCP_ENDPOINT:-/mcp}
-      EXPENSE_TOOL_NAME: ${EXPENSE_TOOL_NAME:-search_expenses,search_expense_lines}
-      MCP_REQUEST_TIMEOUT: ${MCP_REQUEST_TIMEOUT:-30s}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    restart: unless-stopped
+
+volumes:
+  pgdata:

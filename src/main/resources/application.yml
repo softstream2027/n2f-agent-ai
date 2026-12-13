@@ -1,17 +1,55 @@
 server:
   port: ${SERVER_PORT:3001}
+  shutdown: graceful
 
 spring:
   application:
     name: n2f-agent-ai
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5437/n2f_agent}
+    username: ${DB_USER:n2f}
+    password: ${DB_PASSWORD}
+
   ai:
+    # Les modeles de chat sont construits par le code (ChatClients) a partir de agent.providers.
+    # On desactive donc l'autoconfiguration du chat et du ChatClient.Builder, ainsi que les modeles inutilises.
+    model:
+      chat: none
+      image: none
+      moderation: none
+      audio:
+        speech: none
+        transcription: none
+      embedding: openai
+    chat:
+      client:
+        enabled: false
+      memory:
+        repository:
+          jdbc:
+            initialize-schema: always
+
+    # Embeddings (un seul modele : sa dimension doit correspondre a celle de pgvector ci-dessous)
     openai:
-      api-key: ${AI_API_KEY}
-      base-url: https://api.groq.com/openai
-      chat:
+      api-key: ${EMBEDDING_API_KEY:unused}
+      base-url: ${EMBEDDING_BASE_URL:https://api.openai.com}
+      embedding:
         options:
-          model: ${LLM_MODEL:openai/gpt-oss-20b}
-          temperature: 0.0
+          model: ${EMBEDDING_MODEL:text-embedding-3-small}
+          dimensions: ${EMBEDDING_DIMENSIONS:1536}
+
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        index-type: HNSW            # HNSW est limite a 2000 dimensions
+        distance-type: COSINE_DISTANCE
+        dimensions: ${EMBEDDING_DIMENSIONS:1536}
+        table-name: n2f_knowledge
+        schema-name: public
 
     mcp:
       client:
@@ -25,10 +63,68 @@ spring:
               url: ${AXELOR_MCP_URL:http://localhost:3000}
               endpoint: ${AXELOR_MCP_ENDPOINT:/mcp}
 
-app:
+agent:
+  default-provider: ${AGENT_DEFAULT_PROVIDER:groq}
+
+  # Ajouter un fournisseur = ajouter un bloc ici (aucun code). Un fournisseur sans api-key est ignore.
+  providers:
+    groq:
+      base-url: https://api.groq.com/openai
+      api-key: ${GROQ_API_KEY:}
+      model: ${GROQ_MODEL:openai/gpt-oss-20b}
+      temperature: 0.0
+      vision: false
+    openai:
+      base-url: https://api.openai.com
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4.1-mini}
+      vision: true
+    gemini:
+      base-url: https://generativelanguage.googleapis.com/v1beta/openai
+      completions-path: /chat/completions
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      temperature: 0.0
+      vision: true
+    ollama:
+      base-url: ${OLLAMA_URL:http://localhost:11434}
+      api-key: ollama
+      model: ${OLLAMA_MODEL:qwen2.5:7b}
+      temperature: 0.0
+      vision: false
+
   mcp:
-    expense-tool-name: ${EXPENSE_TOOL_NAME:search_expenses,search_expense_lines}
+    # Lecture seule par defaut. Motifs avec * ; le prefixe de connexion MCP eventuel est ignore.
+    allowed-tools: ${AGENT_ALLOWED_TOOLS:search_*,get_*,list_*,count_*}
+    blocked-tools: ${AGENT_BLOCKED_TOOLS:}
+
+  memory:
+    max-messages: 20
+
+  expense:
+    vision-provider: ${AGENT_VISION_PROVIDER:gemini}
+    # A adapter aux types de frais configures dans Axelor
+    categories: Restaurant,Transport,Carburant,Peage,Parking,Hebergement,Fournitures,Telecom,Autre
+    default-currency: ${AGENT_DEFAULT_CURRENCY:TND}
+    max-pages: 3
+    pdf-text-min-chars: 80
+    max-image-edge: 2000
+
+  security:
+    enabled: ${AGENT_SECURITY_ENABLED:true}
+    api-key: ${AGENT_API_KEY:}
+    admin-api-key: ${AGENT_ADMIN_API_KEY:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
 
 logging:
   level:
-    com.softstream.expenseai: INFO
+    com.softstream.n2f: INFO
