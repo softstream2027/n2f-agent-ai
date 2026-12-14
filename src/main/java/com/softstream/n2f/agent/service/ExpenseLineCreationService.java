@@ -19,7 +19,7 @@ public class ExpenseLineCreationService {
   private static final Pattern NUMBER =
       Pattern.compile("(?i)\"?id\"?\\s*[:=]\\s*(\\d+)");
   private static final Pattern VERSION =
-      Pattern.compile("(?is)version.{0,30}?[:=]\\s*(\\d+)");
+      Pattern.compile("(?is)\"version\"\\s*:\\s*(\\d+)");
 
   private final AxelorToolCallbacks axelorTools;
 
@@ -78,11 +78,17 @@ public class ExpenseLineCreationService {
         return new ExpenseCreation(true, true, true, lineId, expenseId, "created_unattached",
             "Ligne créée, mais la note n'a pas pu être chargée pour l'attacher (version introuvable).", List.of());
       }
-      String attachResult = axelorTools.callTool("add_expense_lines", Map.of(
-          "id", expenseId,
-          "expenseLineIdList", List.of(lineId),
-          "confirm", true,
-          "version", version));
+      String attachResult;
+      try {
+        attachResult = axelorTools.callTool("add_expense_lines", Map.of(
+            "id", expenseId,
+            "expenseLineIdList", List.of(lineId),
+            "confirm", true,
+            "version", version));
+      } catch (RuntimeException e) {
+        return new ExpenseCreation(true, true, true, lineId, expenseId, "attachment_failed",
+            "Ligne créée, mais l'attachement à la note a échoué : " + e.getMessage(), List.of());
+      }
       return new ExpenseCreation(true, true, true, lineId, expenseId, "attached", attachResult, List.of());
     }
 
@@ -101,7 +107,8 @@ public class ExpenseLineCreationService {
   }
 
   private Long extractVersion(String text) {
-    Matcher m = VERSION.matcher(text == null ? "" : text);
+    String source = text == null ? "" : text.replace("\\\"", "\"");
+    Matcher m = VERSION.matcher(source);
     return m.find() ? Long.valueOf(m.group(1)) : null;
   }
 }

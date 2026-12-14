@@ -74,6 +74,8 @@ class ExpenseLineCreationServiceTest {
     assertEquals(4L, result.expenseLineId());
     assertEquals(7L, result.expenseId());
     assertEquals("attached", result.status());
+    verify(tools).callTool(ArgumentMatchers.eq("add_expense_lines"),
+        ArgumentMatchers.argThat(args -> Long.parseLong(args.get("version").toString()) == 3L));
   }
 
   @Test
