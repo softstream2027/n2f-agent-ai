@@ -1,0 +1,55 @@
+package com.softstream.n2f.agent.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.softstream.n2f.agent.ai.AxelorToolCallbacks;
+import com.softstream.n2f.agent.model.ExpenseCreation;
+import com.softstream.n2f.agent.model.ExpenseDraft;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
+
+class ExpenseLineCreationServiceTest {
+
+  @Test
+  void missingDraftFieldsBlockCreation() {
+    AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
+
+    ExpenseDraft draft = new ExpenseDraft(null, null, null, null, "EUR", null, null, null, null,
+        null, null, null, null, List.of(), List.of(), List.of());
+
+    ExpenseCreation result = service.create(draft, true, 10L, 20L, null, null, null);
+
+    assertFalse(result.created());
+    assertTrue(result.missingParameters().contains("expenseDate"));
+    assertTrue(result.missingParameters().contains("totalAmount"));
+    verify(tools, never()).callTool(ArgumentMatchers.anyString(), ArgumentMatchers.anyMap());
+  }
+
+  @Test
+  void unconfirmedCallReturnsPreview() {
+    AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
+    when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
+        .thenReturn("Preview expense line");
+
+    ExpenseDraft draft = new ExpenseDraft("2026-12-14", "Amavita", "Montreux", "Restaurant", "CHF",
+        new BigDecimal("93.85"), new BigDecimal("7.03"), new BigDecimal("86.82"), new BigDecimal("8.1"),
+        "Visa", null, "Restaurant", 0.95, List.of(), List.of(), List.of());
+
+    ExpenseCreation result = service.create(draft, false, 10L, 20L, null, null, null);
+
+    assertFalse(result.confirmed());
+    assertFalse(result.created());
+    assertEquals("preview", result.status());
+  }
+}

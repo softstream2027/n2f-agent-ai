@@ -99,6 +99,16 @@ const res = await fetch(`${AGENT_URL}/api/v1/expenses/scan`, {method: 'POST', he
 const {draft} = await res.json(); // pre-remplir le formulaire avec draft, signaler draft.missingFields
 ```
 
+# Apercu: aucune ecriture; confirmation: ecrire la ligne dans Axelor
+curl -X POST localhost:3001/api/v1/expenses/scan -H "X-API-Key: $K" \
+  -F file=@ticket.jpg \
+  -F create=true -F confirm=false -F employeeId=12 -F expenseProductId=34
+
+curl -X POST localhost:3001/api/v1/expenses/scan -H "X-API-Key: $K" \
+  -F file=@ticket.jpg \
+  -F create=true -F confirm=true -F employeeId=12 -F expenseProductId=34 \
+  -F companyId=1 -F currencyId=4 -F expenseId=7
+
 ## A adapter a votre Axelor
 
 - `agent.expense.categories` : doit correspondre aux types de frais (produits) d'Axelor.

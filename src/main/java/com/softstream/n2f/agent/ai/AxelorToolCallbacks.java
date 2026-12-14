@@ -1,8 +1,11 @@
 package com.softstream.n2f.agent.ai;
 
 import com.softstream.n2f.agent.config.AgentProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -14,10 +17,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/**
- * Expose au modele uniquement les outils MCP Axelor autorises (liste blanche + liste noire, motifs avec *).
- * Les outils sont relus a chaque requete : si le serveur MCP est indisponible, l'agent reste en ligne et degrade.
- */
+/** Expose au modele les outils MCP Axelor autorises et permet au scan d'en appeler un outil explicite. */
 @Component
 public class AxelorToolCallbacks {
 
@@ -25,11 +25,13 @@ public class AxelorToolCallbacks {
   private static final ToolCallback[] NONE = new ToolCallback[0];
 
   private final ObjectProvider<ToolCallbackProvider> mcp;
+  private final ObjectMapper objectMapper;
   private final List<String> allowed;
   private final List<String> blocked;
 
-  public AxelorToolCallbacks(ObjectProvider<ToolCallbackProvider> mcp, AgentProperties props) {
+  public AxelorToolCallbacks(ObjectProvider<ToolCallbackProvider> mcp, AgentProperties props, ObjectMapper objectMapper) {
     this.mcp = mcp;
+    this.objectMapper = objectMapper;
     this.allowed = props.mcp().allowedTools();
     this.blocked = props.mcp().blockedTools();
   }
@@ -46,6 +48,29 @@ public class AxelorToolCallbacks {
     } catch (RuntimeException e) {
       LOG.error("Serveur MCP Axelor injoignable : {}", e.toString());
       return NONE;
+    }
+  }
+
+  public String callTool(String toolName, Map<String, Object> arguments) {
+    if (!List.of("create_expense_line", "get_expense", "add_expense_lines").contains(toolName)) {
+      throw new IllegalArgumentException("Appel MCP interne non autorise : " + toolName);
+    }
+    ToolCallbackProvider provider = mcp.getIfAvailable();
+    if (provider == null) {
+      throw new IllegalStateException("Serveur MCP Axelor indisponible.");
+    }
+    try {
+      ToolCallback callback = Arrays.stream(provider.getToolCallbacks())
+          .filter(t -> matches(toolName, t.getToolDefinition().name()))
+          .findFirst()
+          .orElseThrow(() -> new IllegalArgumentException("Outil Axelor non autorise : " + toolName));
+      String input = objectMapper.writeValueAsString(arguments);
+      return callback.call(input);
+    } catch (JsonProcessingException e) {
+      throw new IllegalArgumentException("Arguments MCP invalides.", e);
+    } catch (RuntimeException e) {
+      LOG.error("Appel MCP '{}' echoue : {}", toolName, e.toString());
+      throw e;
     }
   }
 

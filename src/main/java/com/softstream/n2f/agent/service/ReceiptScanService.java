@@ -33,6 +33,7 @@ public class ReceiptScanService {
   private final ChatClients clients;
   private final VectorStore vectorStore;
   private final ExpenseDraftValidator validator;
+  private final ExpenseLineCreationService lineCreation;
   private final AgentProperties.Expense config;
   private final String promptTemplate;
 
@@ -40,17 +41,33 @@ public class ReceiptScanService {
       ChatClients clients,
       VectorStore vectorStore,
       ExpenseDraftValidator validator,
+      ExpenseLineCreationService lineCreation,
       AgentProperties props,
       @Value("classpath:prompts/receipt-extraction.txt") Resource prompt)
       throws IOException {
     this.clients = clients;
     this.vectorStore = vectorStore;
     this.validator = validator;
+    this.lineCreation = lineCreation;
     this.config = props.expense();
     this.promptTemplate = prompt.getContentAsString(StandardCharsets.UTF_8);
   }
 
   public ScanResponse scan(MultipartFile file, String provider, String note) {
+    return scan(file, provider, note, false, false, null, null, null, null, null);
+  }
+
+  public ScanResponse scan(
+      MultipartFile file,
+      String provider,
+      String note,
+      boolean create,
+      boolean confirm,
+      Long employeeId,
+      Long expenseProductId,
+      Long companyId,
+      Long currencyId,
+      Long expenseId) {
     String chosen = StringUtils.hasText(provider) ? provider : config.visionProvider();
     if (!clients.supportsVision(chosen)) {
       throw new IllegalArgumentException("Le fournisseur '" + chosen + "' ne gere pas les images (vision).");
@@ -66,7 +83,11 @@ public class ReceiptScanService {
     String policy = policyContext();
     ReceiptExtraction extraction = extractWithRetry(client, input, policy, note);
     ExpenseDraft draft = validator.validate(extraction);
-    return new ScanResponse(draft, clients.resolve(chosen), file.getOriginalFilename(), input.pages());
+    com.softstream.n2f.agent.model.ExpenseCreation creation = null;
+    if (create) {
+      creation = lineCreation.create(draft, confirm, employeeId, expenseProductId, companyId, currencyId, expenseId);
+    }
+    return new ScanResponse(draft, clients.resolve(chosen), file.getOriginalFilename(), input.pages(), creation);
   }
 
   private ReceiptExtraction extractWithRetry(

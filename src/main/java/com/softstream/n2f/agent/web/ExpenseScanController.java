@@ -20,18 +20,25 @@ public class ExpenseScanController {
     this.scanService = scanService;
   }
 
-  /** Photo ou PDF de justificatif -> brouillon de ligne de note de frais (aucune ecriture dans Axelor). */
+  /** Photo/PDF -> brouillon; create=true + confirm=true cree une ligne Axelor. */
   @PostMapping(value = "/scan", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public ScanResponse scan(
       @RequestPart("file") MultipartFile file,
       @RequestParam(required = false) String provider,
-      @RequestParam(required = false) String note) {
+      @RequestParam(required = false) String note,
+      @RequestParam(defaultValue = "false") boolean create,
+      @RequestParam(defaultValue = "false") boolean confirm,
+      @RequestParam(required = false) Long employeeId,
+      @RequestParam(required = false) Long expenseProductId,
+      @RequestParam(required = false) Long companyId,
+      @RequestParam(required = false) Long currencyId,
+      @RequestParam(required = false) Long expenseId) {
     if (file.isEmpty()) {
       throw new IllegalArgumentException("Fichier vide.");
     }
     if (note != null && note.length() > 500) {
       throw new IllegalArgumentException("La note ne doit pas depasser 500 caracteres.");
     }
-    return scanService.scan(file, provider, note);
+    return scanService.scan(file, provider, note, create, confirm, employeeId, expenseProductId, companyId, currencyId, expenseId);
   }
 }
