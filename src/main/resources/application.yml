@@ -110,6 +110,11 @@ agent:
     pdf-text-min-chars: 80
     max-image-edge: 2000
 
+  axelor:
+    base-url: ${AXELOR_BASE_URL:}
+    username: ${AXELOR_USERNAME:}
+    password: ${AXELOR_PASSWORD:}
+
   security:
     enabled: ${AGENT_SECURITY_ENABLED:true}
     api-key: ${AGENT_API_KEY:}
@@ -128,8 +133,3 @@ management:
 logging:
   level:
     com.softstream.n2f: INFO
-
-axelor:
-    base-url: ${AXELOR_BASE_URL:}
-    username: ${AXELOR_USERNAME:}
-    password: ${AXELOR_PASSWORD:}
