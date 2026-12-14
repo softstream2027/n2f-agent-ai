@@ -14,7 +14,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class ExpenseLineCreationService {
 
-  private static final Pattern NUMBER = Pattern.compile("(?i)(?:\\\"?id\\\"?|id)\\s*[:=]\s*(\\d+)");
+  private static final Pattern EXPENSE_LINE_ID =
+      Pattern.compile("(?is)expenseLineId.{0,20}?[:=]\\s*(\\d+)");
+  private static final Pattern NUMBER =
+      Pattern.compile("(?i)\"?id\"?\\s*[:=]\\s*(\\d+)");
   private static final Pattern VERSION = Pattern.compile("(?i)\\\"?version\\\"?\\s*[:=]\s*(\\d+)");
 
   private final AxelorToolCallbacks axelorTools;
@@ -86,7 +89,12 @@ public class ExpenseLineCreationService {
   }
 
   private Long extractId(String text) {
-    Matcher m = NUMBER.matcher(text == null ? "" : text);
+    String source = text == null ? "" : text;
+    Matcher expenseLineMatcher = EXPENSE_LINE_ID.matcher(source);
+    if (expenseLineMatcher.find()) {
+      return Long.valueOf(expenseLineMatcher.group(1));
+    }
+    Matcher m = NUMBER.matcher(source);
     return m.find() ? Long.valueOf(m.group(1)) : null;
   }
 

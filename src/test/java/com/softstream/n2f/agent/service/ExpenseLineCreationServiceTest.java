@@ -52,4 +52,22 @@ class ExpenseLineCreationServiceTest {
     assertFalse(result.created());
     assertEquals("preview", result.status());
   }
+
+  @Test
+  void parsesExpenseLineIdFromMcpJsonEnvelope() {
+    AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
+    when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
+        .thenReturn("[{\"text\":\"✅ L'objet ExpenseLine 4 a bien été créé\\n\\n{\\\"version\\\":0,\\\"expenseLineId\\\":4}\"}]");
+
+    ExpenseDraft draft = new ExpenseDraft("2026-07-28", "Amavita", "Montreux", "Autre", "CHF",
+        new BigDecimal("93.85"), new BigDecimal("7.03"), new BigDecimal("86.82"), new BigDecimal("8.1"),
+        "Visa", null, "Vichy", 0.95, List.of(), List.of(), List.of());
+
+    ExpenseCreation result = service.create(draft, true, 19L, 43L, null, null, null);
+
+    assertTrue(result.created());
+    assertEquals(4L, result.expenseLineId());
+    assertEquals("created_unattached", result.status());
+  }
 }
