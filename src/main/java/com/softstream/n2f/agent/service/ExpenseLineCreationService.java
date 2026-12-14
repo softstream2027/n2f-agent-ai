@@ -40,6 +40,7 @@ public class ExpenseLineCreationService {
     if (expenseProductId == null) missing.add("expenseProductId");
     if (draft.expenseDate() == null) missing.add("expenseDate");
     if (draft.totalAmount() == null) missing.add("totalAmount");
+    if (confirm && expenseId == null) missing.add("expenseId");
     if (!missing.isEmpty()) {
       return new ExpenseCreation(true, confirm, false, null, expenseId, "missing_parameters",
           "Paramètres indispensables ou justificatif incomplet.", missing);

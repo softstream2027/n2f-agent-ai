@@ -108,6 +108,7 @@ curl -X POST localhost:3001/api/v1/expenses/scan -H "X-API-Key: $K" \
   -F file=@ticket.jpg \
   -F create=true -F confirm=true -F employeeId=12 -F expenseProductId=34 \
   -F companyId=1 -F currencyId=4 -F expenseId=7
+# expenseId est obligatoire pour confirm=true : la ligne est creee puis attachee a cette note
 
 ## A adapter a votre Axelor
 
