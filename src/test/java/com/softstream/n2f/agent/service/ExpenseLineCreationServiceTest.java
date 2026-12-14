@@ -60,7 +60,7 @@ class ExpenseLineCreationServiceTest {
     when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
         .thenReturn("[{\"text\":\"✅ L'objet ExpenseLine 4 a bien été créé\\n\\n{\\\"version\\\":0,\\\"expenseLineId\\\":4}\"}]");
     when(tools.callTool(ArgumentMatchers.eq("get_expense"), ArgumentMatchers.anyMap()))
-        .thenReturn("{\"expense\":{\"version\":3},\"lines\":[]}");
+        .thenReturn("[{\"text\":\"{\\\"expense\\\":{\\\"id\\\":7,\\\"version\\\":3},\\\"lines\\\":[]}\"}]");
     when(tools.callTool(ArgumentMatchers.eq("add_expense_lines"), ArgumentMatchers.anyMap()))
         .thenReturn("Expense lines attached");
 

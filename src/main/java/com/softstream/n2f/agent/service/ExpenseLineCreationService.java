@@ -18,7 +18,8 @@ public class ExpenseLineCreationService {
       Pattern.compile("(?is)expenseLineId.{0,20}?[:=]\\s*(\\d+)");
   private static final Pattern NUMBER =
       Pattern.compile("(?i)\"?id\"?\\s*[:=]\\s*(\\d+)");
-  private static final Pattern VERSION = Pattern.compile("(?i)\\\"?version\\\"?\\s*[:=]\s*(\\d+)");
+  private static final Pattern VERSION =
+      Pattern.compile("(?is)version.{0,30}?[:=]\\s*(\\d+)");
 
   private final AxelorToolCallbacks axelorTools;
 
