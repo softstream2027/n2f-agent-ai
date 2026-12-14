@@ -83,7 +83,7 @@ agent:
       base-url: https://generativelanguage.googleapis.com/v1beta/openai
       completions-path: /chat/completions
       api-key: ${GEMINI_API_KEY:}
-      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
       temperature: 0.0
       vision: true
     ollama:
