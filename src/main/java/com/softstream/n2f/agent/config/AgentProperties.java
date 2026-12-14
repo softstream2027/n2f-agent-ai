@@ -18,7 +18,7 @@ public record AgentProperties(
 
   public AgentProperties {
     providers = providers == null ? Map.of() : providers;
-    mcp = mcp == null ? new Mcp(null, null) : mcp;
+    mcp = mcp == null ? new Mcp(null, null, null) : mcp;
     memory = memory == null ? new Memory(null) : memory;
     expense = expense == null ? new Expense(null, null, null, null, null, null) : expense;
     axelor = axelor == null ? new Axelor(null, null, null) : axelor;
@@ -49,7 +49,7 @@ public record AgentProperties(
   }
 
   /** Filtrage des outils MCP exposes au modele (motifs avec *). */
-  public record Mcp(List<String> allowedTools, List<String> blockedTools) {
+  public record Mcp(List<String> allowedTools, List<String> blockedTools, String apiKey) {
     public Mcp {
       allowedTools = clean(allowedTools);
       blockedTools = clean(blockedTools);

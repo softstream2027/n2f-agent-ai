@@ -94,6 +94,7 @@ agent:
       vision: false
 
   mcp:
+    api-key: ${MCP_API_KEY:}
     # Lecture seule par defaut. Motifs avec * ; le prefixe de connexion MCP eventuel est ignore.
     allowed-tools: ${AGENT_ALLOWED_TOOLS:search_*,get_*,list_*,count_*}
     blocked-tools: ${AGENT_BLOCKED_TOOLS:}

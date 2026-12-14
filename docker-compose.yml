@@ -24,6 +24,7 @@ services:
       AXELOR_BASE_URL: ${AXELOR_BASE_URL:-}
       AXELOR_USERNAME: ${AXELOR_USERNAME:-}
       AXELOR_PASSWORD: ${AXELOR_PASSWORD:-}
+      MCP_API_KEY: ${MCP_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
