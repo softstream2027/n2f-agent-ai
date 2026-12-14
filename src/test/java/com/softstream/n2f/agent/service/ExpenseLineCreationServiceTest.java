@@ -78,6 +78,31 @@ class ExpenseLineCreationServiceTest {
         ArgumentMatchers.argThat(args -> Long.parseLong(args.get("version").toString()) == 3L));
   }
 
+    @Test
+    void deletesCreatedLineWhenAttachingToExpenseFails() {
+    AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
+    when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
+      .thenReturn("{\"expenseLineId\":19}");
+    when(tools.callTool(ArgumentMatchers.eq("get_expense"), ArgumentMatchers.anyMap()))
+      .thenReturn("{\"expense\":{\"id\":1,\"version\":4}}");
+    when(tools.callTool(ArgumentMatchers.eq("add_expense_lines"), ArgumentMatchers.anyMap()))
+      .thenThrow(new IllegalStateException("No CHF/EUR conversion"));
+    when(tools.callTool(ArgumentMatchers.eq("delete_expense_line"), ArgumentMatchers.anyMap()))
+      .thenReturn("{\"deletedExpenseLineId\":19}");
+
+    ExpenseDraft draft = new ExpenseDraft("2026-07-28", "Amavita", "Montreux", "Autre", "CHF",
+      new BigDecimal("93.85"), new BigDecimal("7.03"), new BigDecimal("86.82"), new BigDecimal("8.1"),
+      "Visa", null, "Vichy", 0.95, List.of(), List.of(), List.of());
+
+    ExpenseCreation result = service.create(draft, true, 19L, 43L, null, null, 1L);
+
+    assertFalse(result.created());
+    assertEquals("creation_rolled_back", result.status());
+    verify(tools).callTool(ArgumentMatchers.eq("delete_expense_line"), ArgumentMatchers.argThat(args ->
+      Long.parseLong(args.get("id").toString()) == 19L && Boolean.TRUE.equals(args.get("confirm"))));
+    }
+
   @Test
   void confirmedCreationRequiresExpenseId() {
     AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);

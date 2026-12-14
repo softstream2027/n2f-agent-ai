@@ -98,25 +98,18 @@ public class ExpenseLineCreationService {
     }
 
     if (expenseId != null) {
-      String expense = axelorTools.callTool("get_expense", Map.of("id", expenseId));
-      Long version = extractVersion(expense);
-      if (version == null) {
-        return new ExpenseCreation(true, true, true, lineId, expenseId, "created_unattached",
-            "Ligne créée, mais la note n'a pas pu être chargée pour l'attacher (version introuvable).", List.of());
-      }
-      String attachResult;
       try {
-        attachResult = axelorTools.callTool("add_expense_lines", Map.of(
+        String expense = axelorTools.callTool("get_expense", Map.of("id", expenseId));
+        Long version = extractVersion(expense);
+        if (version == null) {
+          throw new IllegalStateException("Version de la note introuvable.");
+        }
+        String attachResult = axelorTools.callTool("add_expense_lines", Map.of(
             "id", expenseId,
             "expenseLineIdList", List.of(lineId),
             "confirm", true,
             "version", version));
-      } catch (RuntimeException e) {
-        return new ExpenseCreation(true, true, true, lineId, expenseId, "attachment_failed",
-            "Ligne créée, mais l'attachement à la note a échoué : " + e.getMessage(), List.of());
-      }
-      if (file != null && !file.isEmpty()) {
-        try {
+        if (file != null && !file.isEmpty()) {
           Map<String, Object> attachmentArgs = new LinkedHashMap<>();
           attachmentArgs.put("expenseLineId", lineId);
           attachmentArgs.put("fileName", file.getOriginalFilename());
@@ -124,16 +117,27 @@ public class ExpenseLineCreationService {
           String attachmentResult = axelorTools.callTool("add_expense_line_attachment", attachmentArgs);
           return new ExpenseCreation(true, true, true, lineId, expenseId, "attached",
               attachResult + "\nJustificatif attaché : " + attachmentResult, List.of());
-        } catch (Exception e) {
-          return new ExpenseCreation(true, true, true, lineId, expenseId, "attached_without_receipt",
-              attachResult + "\nÉchec pièce jointe : " + e.getMessage(), List.of());
         }
+        return new ExpenseCreation(true, true, true, lineId, expenseId, "attached", attachResult, List.of());
+      } catch (Exception e) {
+        return rollbackLine(lineId, expenseId, e);
       }
-      return new ExpenseCreation(true, true, true, lineId, expenseId, "attached", attachResult, List.of());
     }
 
     return new ExpenseCreation(true, true, true, lineId, null, "created_unattached",
         previewOrResult, List.of());
+  }
+
+  private ExpenseCreation rollbackLine(Long lineId, Long expenseId, Exception failure) {
+    try {
+      axelorTools.callTool("delete_expense_line", Map.of("id", lineId, "confirm", true));
+      return new ExpenseCreation(true, true, false, lineId, expenseId, "creation_rolled_back",
+          "Échec de la création complète ; la ligne a été supprimée. Cause : " + failure.getMessage(), List.of());
+    } catch (RuntimeException cleanupFailure) {
+      return new ExpenseCreation(true, true, true, lineId, expenseId, "rollback_failed",
+          "Échec de la création complète et de la suppression compensatoire : " + failure.getMessage()
+              + ". Suppression : " + cleanupFailure.getMessage(), List.of());
+    }
   }
 
   private Long extractId(String text) {
