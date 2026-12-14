@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
@@ -23,11 +24,9 @@ public class ExpenseLineCreationService {
       Pattern.compile("(?is)\"version\"\\s*:\\s*(\\d+)");
 
   private final AxelorToolCallbacks axelorTools;
-  private final AxelorAttachmentService attachmentService;
 
-  public ExpenseLineCreationService(AxelorToolCallbacks axelorTools, AxelorAttachmentService attachmentService) {
+  public ExpenseLineCreationService(AxelorToolCallbacks axelorTools) {
     this.axelorTools = axelorTools;
-    this.attachmentService = attachmentService;
   }
 
   public ExpenseCreation create(
@@ -106,10 +105,14 @@ public class ExpenseLineCreationService {
       }
       if (file != null && !file.isEmpty()) {
         try {
-          String attachmentResult = attachmentService.attachExpenseLine(lineId, file);
+          Map<String, Object> attachmentArgs = new LinkedHashMap<>();
+          attachmentArgs.put("expenseLineId", lineId);
+          attachmentArgs.put("fileName", file.getOriginalFilename());
+          attachmentArgs.put("contentBase64", Base64.getEncoder().encodeToString(file.getBytes()));
+          String attachmentResult = axelorTools.callTool("add_expense_line_attachment", attachmentArgs);
           return new ExpenseCreation(true, true, true, lineId, expenseId, "attached",
               attachResult + "\nJustificatif attaché : " + attachmentResult, List.of());
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
           return new ExpenseCreation(true, true, true, lineId, expenseId, "attached_without_receipt",
               attachResult + "\nÉchec pièce jointe : " + e.getMessage(), List.of());
         }

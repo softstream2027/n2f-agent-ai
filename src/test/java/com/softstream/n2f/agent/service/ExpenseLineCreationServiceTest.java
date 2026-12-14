@@ -22,8 +22,7 @@ class ExpenseLineCreationServiceTest {
   @Test
   void missingDraftFieldsBlockCreation() {
     AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
-    AxelorAttachmentService attachments = mock(AxelorAttachmentService.class);
-    ExpenseLineCreationService service = new ExpenseLineCreationService(tools, attachments);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
 
     ExpenseDraft draft = new ExpenseDraft(null, null, null, null, "EUR", null, null, null, null,
         null, null, null, null, List.of(), List.of(), List.of());
@@ -39,8 +38,7 @@ class ExpenseLineCreationServiceTest {
   @Test
   void unconfirmedCallReturnsPreview() {
     AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
-    AxelorAttachmentService attachments = mock(AxelorAttachmentService.class);
-    ExpenseLineCreationService service = new ExpenseLineCreationService(tools, attachments);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
     when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
         .thenReturn("Preview expense line");
 
@@ -58,8 +56,7 @@ class ExpenseLineCreationServiceTest {
   @Test
   void parsesExpenseLineIdFromMcpJsonEnvelope() {
     AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
-    AxelorAttachmentService attachments = mock(AxelorAttachmentService.class);
-    ExpenseLineCreationService service = new ExpenseLineCreationService(tools, attachments);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
     when(tools.callTool(ArgumentMatchers.eq("create_expense_line"), ArgumentMatchers.anyMap()))
         .thenReturn("[{\"text\":\"✅ L'objet ExpenseLine 4 a bien été créé\\n\\n{\\\"version\\\":0,\\\"expenseLineId\\\":4}\"}]");
     when(tools.callTool(ArgumentMatchers.eq("get_expense"), ArgumentMatchers.anyMap()))
@@ -84,8 +81,7 @@ class ExpenseLineCreationServiceTest {
   @Test
   void confirmedCreationRequiresExpenseId() {
     AxelorToolCallbacks tools = mock(AxelorToolCallbacks.class);
-    AxelorAttachmentService attachments = mock(AxelorAttachmentService.class);
-    ExpenseLineCreationService service = new ExpenseLineCreationService(tools, attachments);
+    ExpenseLineCreationService service = new ExpenseLineCreationService(tools);
 
     ExpenseDraft draft = new ExpenseDraft("2026-07-28", "Amavita", "Montreux", "Autre", "CHF",
         new BigDecimal("93.85"), new BigDecimal("7.03"), new BigDecimal("86.82"), new BigDecimal("8.1"),

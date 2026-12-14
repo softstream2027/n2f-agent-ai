@@ -21,9 +21,6 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/n2f_agent
       DB_USER: n2f
-      AXELOR_BASE_URL: ${AXELOR_BASE_URL:-}
-      AXELOR_USERNAME: ${AXELOR_USERNAME:-}
-      AXELOR_PASSWORD: ${AXELOR_PASSWORD:-}
       MCP_API_KEY: ${MCP_API_KEY:-}
     depends_on:
       db:
