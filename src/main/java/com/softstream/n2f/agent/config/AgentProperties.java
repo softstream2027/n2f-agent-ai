@@ -13,6 +13,7 @@ public record AgentProperties(
     Mcp mcp,
     Memory memory,
     Expense expense,
+    Axelor axelor,
     Security security) {
 
   public AgentProperties {
@@ -20,6 +21,7 @@ public record AgentProperties(
     mcp = mcp == null ? new Mcp(null, null) : mcp;
     memory = memory == null ? new Memory(null) : memory;
     expense = expense == null ? new Expense(null, null, null, null, null, null) : expense;
+    axelor = axelor == null ? new Axelor(null, null, null) : axelor;
     security = security == null ? new Security(null, null, null) : security;
   }
 
@@ -75,6 +77,8 @@ public record AgentProperties(
       maxImageEdge = maxImageEdge == null ? 2000 : maxImageEdge;
     }
   }
+
+  public record Axelor(String baseUrl, String username, String password) {}
 
   public record Security(Boolean enabled, String apiKey, String adminApiKey) {
     public boolean isEnabled() {

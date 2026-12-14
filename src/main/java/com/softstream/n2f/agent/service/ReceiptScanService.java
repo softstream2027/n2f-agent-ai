@@ -85,7 +85,7 @@ public class ReceiptScanService {
     ExpenseDraft draft = validator.validate(extraction);
     com.softstream.n2f.agent.model.ExpenseCreation creation = null;
     if (create) {
-      creation = lineCreation.create(draft, confirm, employeeId, expenseProductId, companyId, currencyId, expenseId);
+      creation = lineCreation.create(draft, confirm, employeeId, expenseProductId, companyId, currencyId, expenseId, file);
     }
     return new ScanResponse(draft, clients.resolve(chosen), file.getOriginalFilename(), input.pages(), creation);
   }

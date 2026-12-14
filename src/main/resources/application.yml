@@ -128,3 +128,8 @@ management:
 logging:
   level:
     com.softstream.n2f: INFO
+
+axelor:
+    base-url: ${AXELOR_BASE_URL:}
+    username: ${AXELOR_USERNAME:}
+    password: ${AXELOR_PASSWORD:}

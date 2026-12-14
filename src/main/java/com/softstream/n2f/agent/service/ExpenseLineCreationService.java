@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class ExpenseLineCreationService {
@@ -22,9 +23,11 @@ public class ExpenseLineCreationService {
       Pattern.compile("(?is)\"version\"\\s*:\\s*(\\d+)");
 
   private final AxelorToolCallbacks axelorTools;
+  private final AxelorAttachmentService attachmentService;
 
-  public ExpenseLineCreationService(AxelorToolCallbacks axelorTools) {
+  public ExpenseLineCreationService(AxelorToolCallbacks axelorTools, AxelorAttachmentService attachmentService) {
     this.axelorTools = axelorTools;
+    this.attachmentService = attachmentService;
   }
 
   public ExpenseCreation create(
@@ -35,6 +38,18 @@ public class ExpenseLineCreationService {
       Long companyId,
       Long currencyId,
       Long expenseId) {
+    return create(draft, confirm, employeeId, expenseProductId, companyId, currencyId, expenseId, null);
+  }
+
+  public ExpenseCreation create(
+      ExpenseDraft draft,
+      boolean confirm,
+      Long employeeId,
+      Long expenseProductId,
+      Long companyId,
+      Long currencyId,
+      Long expenseId,
+      MultipartFile file) {
 
     List<String> missing = new ArrayList<>();
     if (employeeId == null) missing.add("employeeId");
@@ -88,6 +103,16 @@ public class ExpenseLineCreationService {
       } catch (RuntimeException e) {
         return new ExpenseCreation(true, true, true, lineId, expenseId, "attachment_failed",
             "Ligne créée, mais l'attachement à la note a échoué : " + e.getMessage(), List.of());
+      }
+      if (file != null && !file.isEmpty()) {
+        try {
+          String attachmentResult = attachmentService.attachExpenseLine(lineId, file);
+          return new ExpenseCreation(true, true, true, lineId, expenseId, "attached",
+              attachResult + "\nJustificatif attaché : " + attachmentResult, List.of());
+        } catch (RuntimeException e) {
+          return new ExpenseCreation(true, true, true, lineId, expenseId, "attached_without_receipt",
+              attachResult + "\nÉchec pièce jointe : " + e.getMessage(), List.of());
+        }
       }
       return new ExpenseCreation(true, true, true, lineId, expenseId, "attached", attachResult, List.of());
     }
