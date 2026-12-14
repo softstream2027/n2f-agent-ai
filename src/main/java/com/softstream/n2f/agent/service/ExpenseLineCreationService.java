@@ -71,7 +71,19 @@ public class ExpenseLineCreationService {
     if (draft.description() != null) args.put("comments", draft.description());
     args.put("confirm", confirm);
     if (companyId != null) args.put("companyId", companyId);
-    if (currencyId != null) args.put("currencyId", currencyId);
+
+    Long resolvedCurrencyId = currencyId;
+    if (resolvedCurrencyId == null && draft.currency() != null) {
+      String result = axelorTools.callTool("search_currencies", Map.of("code", draft.currency()));
+      resolvedCurrencyId = extractReferenceId(result);
+    }
+    if (resolvedCurrencyId != null) args.put("currencyId", resolvedCurrencyId);
+
+    if (draft.paymentMethod() != null && !draft.paymentMethod().isBlank()) {
+      String result = axelorTools.callTool("search_payment_modes", Map.of("name", draft.paymentMethod()));
+      Long paymentModeId = extractReferenceId(result);
+      if (paymentModeId != null) args.put("paymentModeId", paymentModeId);
+    }
 
     String previewOrResult = axelorTools.callTool("create_expense_line", args);
     if (!confirm) {
@@ -137,6 +149,12 @@ public class ExpenseLineCreationService {
   private Long extractVersion(String text) {
     String source = text == null ? "" : text.replace("\\\"", "\"");
     Matcher m = VERSION.matcher(source);
+    return m.find() ? Long.valueOf(m.group(1)) : null;
+  }
+
+  private Long extractReferenceId(String text) {
+    String source = text == null ? "" : text.replace("\\\"", "\"");
+    Matcher m = NUMBER.matcher(source);
     return m.find() ? Long.valueOf(m.group(1)) : null;
   }
 }
