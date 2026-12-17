@@ -31,7 +31,8 @@ public record AgentProperties(
       Double temperature,
       Integer maxTokens,
       String completionsPath,
-      Boolean vision) {
+      Boolean vision,
+      String reasoningEffort) {
 
     public Provider {
       completionsPath = StringUtils.hasText(completionsPath) ? completionsPath : "/v1/chat/completions";

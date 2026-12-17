@@ -53,7 +53,8 @@ public class AxelorToolCallbacks {
 
   public String callTool(String toolName, Map<String, Object> arguments) {
     if (!List.of("create_expense_line", "delete_expense_line", "get_expense", "add_expense_lines",
-      "add_expense_line_attachment", "search_currencies", "search_payment_modes").contains(toolName)) {
+      "add_expense_line_attachment", "search_currencies", "search_payment_modes",
+      "search_expense_products").contains(toolName)) {
       throw new IllegalArgumentException("Appel MCP interne non autorise : " + toolName);
     }
     ToolCallbackProvider provider = mcp.getIfAvailable();

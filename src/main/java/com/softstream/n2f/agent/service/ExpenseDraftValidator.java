@@ -28,11 +28,16 @@ public class ExpenseDraftValidator {
   }
 
   public ExpenseDraft validate(ReceiptExtraction in) {
+    return validate(in, categories);
+  }
+
+  /** @param allowedCategories valeurs autorisees (types de frais Axelor, ou configuration par defaut) */
+  public ExpenseDraft validate(ReceiptExtraction in, List<String> allowedCategories) {
     List<String> warnings = new ArrayList<>();
     List<String> missing = new ArrayList<>();
 
     String date = cleanDate(in.expenseDate(), warnings);
-    String category = cleanCategory(in.category(), warnings);
+    String category = cleanCategory(in.category(), allowedCategories, warnings);
     String currency = cleanCurrency(in.currency(), warnings);
     BigDecimal total = positive(in.totalAmount());
     BigDecimal tax = nonNegative(in.taxAmount());
@@ -81,18 +86,22 @@ public class ExpenseDraftValidator {
     }
   }
 
-  private String cleanCategory(String raw, List<String> warnings) {
+  private String cleanCategory(String raw, List<String> allowed, List<String> warnings) {
     if (!StringUtils.hasText(raw)) {
       return null;
     }
-    return categories.stream()
-        .filter(c -> c.equalsIgnoreCase(raw.trim()))
-        .findFirst()
-        .orElseGet(
-            () -> {
-              warnings.add("Categorie '" + raw + "' inconnue : choisissez-la manuellement.");
-              return null;
-            });
+    String wanted = raw.trim();
+    String exact = allowed.stream().filter(c -> c.equalsIgnoreCase(wanted)).findFirst().orElse(null);
+    if (exact != null) {
+      return exact;
+    }
+    // Le modele a abrege un nom long (ex. "Hotel" pour "Hotel ( ou autres hebergements)") : rapprochement tolerant.
+    String near = ReceiptMatcher.matchCategory(wanted, allowed, c -> c);
+    if (near != null) {
+      return near;
+    }
+    warnings.add("Categorie '" + raw + "' inconnue : choisissez-la manuellement.");
+    return null;
   }
 
   private String cleanCurrency(String raw, List<String> warnings) {

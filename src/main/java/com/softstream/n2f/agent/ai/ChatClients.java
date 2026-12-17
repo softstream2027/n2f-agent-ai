@@ -63,6 +63,10 @@ public class ChatClients {
     if (p.maxTokens() != null) {
       options.maxTokens(p.maxTokens());
     }
+    // Raisonnement reduit (low) : l'extraction et le chat n'en ont pas besoin, et ces tokens sont factures / comptes
+    if (StringUtils.hasText(p.reasoningEffort())) {
+      options.reasoningEffort(p.reasoningEffort().trim());
+    }
     OpenAiChatModel model = OpenAiChatModel.builder().openAiApi(api).defaultOptions(options.build()).build();
 
     assistants.put(

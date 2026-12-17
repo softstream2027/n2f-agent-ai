@@ -50,9 +50,12 @@ public class ExpenseLineCreationService {
       Long expenseId,
       MultipartFile file) {
 
+    // Le client peut ne rien choisir : on utilise le type de frais deja resolu par l'agent a partir du justificatif.
+    Long productId = expenseProductId != null ? expenseProductId : draft.expenseProductId();
+
     List<String> missing = new ArrayList<>();
     if (employeeId == null) missing.add("employeeId");
-    if (expenseProductId == null) missing.add("expenseProductId");
+    if (productId == null) missing.add("expenseProductId");
     if (draft.expenseDate() == null) missing.add("expenseDate");
     if (draft.totalAmount() == null) missing.add("totalAmount");
     if (confirm && expenseId == null) missing.add("expenseId");
@@ -65,25 +68,26 @@ public class ExpenseLineCreationService {
     args.put("expenseLineType", "general");
     args.put("employeeId", employeeId);
     args.put("expenseDate", draft.expenseDate());
-    args.put("expenseProductId", expenseProductId);
+    args.put("expenseProductId", productId);
     args.put("totalAmount", draft.totalAmount());
     if (draft.taxAmount() != null) args.put("totalTax", draft.taxAmount());
     if (draft.description() != null) args.put("comments", draft.description());
     args.put("confirm", confirm);
     if (companyId != null) args.put("companyId", companyId);
 
-    Long resolvedCurrencyId = currencyId;
+    Long resolvedCurrencyId = currencyId != null ? currencyId : draft.currencyId();
     if (resolvedCurrencyId == null && draft.currency() != null) {
       String result = axelorTools.callTool("search_currencies", Map.of("code", draft.currency()));
       resolvedCurrencyId = extractReferenceId(result);
     }
     if (resolvedCurrencyId != null) args.put("currencyId", resolvedCurrencyId);
 
-    if (draft.paymentMethod() != null && !draft.paymentMethod().isBlank()) {
+    Long paymentModeId = draft.paymentModeId();
+    if (paymentModeId == null && draft.paymentMethod() != null && !draft.paymentMethod().isBlank()) {
       String result = axelorTools.callTool("search_payment_modes", Map.of("name", draft.paymentMethod()));
-      Long paymentModeId = extractReferenceId(result);
-      if (paymentModeId != null) args.put("paymentModeId", paymentModeId);
+      paymentModeId = extractReferenceId(result);
     }
+    if (paymentModeId != null) args.put("paymentModeId", paymentModeId);
 
     String previewOrResult = axelorTools.callTool("create_expense_line", args);
     if (!confirm) {
