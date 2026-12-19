@@ -144,11 +144,63 @@ public class ReferenceDataService {
     return current != null ? current.refs() : List.of();
   }
 
-  /** Lit le tableau JSON [{id, code, name}, ...] contenu dans la reponse texte de l'outil MCP. */
+  /**
+   * Extrait les references [{id, code, name}, ...] de la reponse texte d'un outil MCP. Formats acceptes :
+   * enveloppe MCP [{"text":"{...}"}] dont le texte est lui-meme du JSON, objet {"status":0,"data":[...]}, ou tableau
+   * direct. Si la reponse n'est pas du JSON valide, on retombe sur l'ancienne lecture tolerante.
+   */
   static List<Ref> parse(String text) {
     if (!StringUtils.hasText(text)) {
       return List.of();
     }
+    List<Ref> refs = extract(readOrNull(text), 0);
+    return refs.isEmpty() ? parseLegacy(text) : refs;
+  }
+
+  private static JsonNode readOrNull(String s) {
+    try {
+      return MAPPER.readTree(s);
+    } catch (IOException e) {
+      return null;
+    }
+  }
+
+  private static List<Ref> extract(JsonNode node, int depth) {
+    if (node == null || depth > 4) {
+      return List.of();
+    }
+    if (node.isTextual()) {
+      // JSON transporte sous forme de chaine (champ "text" de l'enveloppe MCP)
+      return extract(readOrNull(node.asText()), depth + 1);
+    }
+    if (node.isObject()) {
+      if (node.has("data")) {
+        return extract(node.get("data"), depth + 1);
+      }
+      if (node.has("text")) {
+        return extract(node.get("text"), depth + 1);
+      }
+      return List.of();
+    }
+    if (node.isArray()) {
+      List<Ref> refs = new ArrayList<>();
+      for (JsonNode n : node) {
+        if (n.isObject() && n.has("id")) {
+          long id = n.path("id").asLong(0);
+          if (id > 0) {
+            refs.add(new Ref(id, n.path("code").asText(""), n.path("name").asText("")));
+          }
+        } else {
+          refs.addAll(extract(n, depth + 1));
+        }
+      }
+      return refs;
+    }
+    return List.of();
+  }
+
+  /** Ancienne lecture : premier '[' a dernier ']', apres avoir retire l'echappement des guillemets. */
+  private static List<Ref> parseLegacy(String text) {
     String s = text.replace("\\\"", "\"");
     int start = s.indexOf('[');
     int end = s.lastIndexOf(']');
