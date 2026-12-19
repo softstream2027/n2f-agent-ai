@@ -48,5 +48,6 @@ Reponse courte et directe en premiere phrase, puis les details utiles. Montants 
 Pas de jargon technique ni de noms d'outils dans la reponse.
 
 # Erreurs
+Si un outil indique qu'une fonction n'est pas encore disponible, dis-le tel quel a l'utilisateur, sans parler d'erreur Axelor.
 Si un outil echoue ou est inaccessible, reponds : "Impossible de recuperer ces informations depuis Axelor pour le moment.
 Veuillez reessayer plus tard."
