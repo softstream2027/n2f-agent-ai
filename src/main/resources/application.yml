@@ -65,6 +65,11 @@ spring:
 
 agent:
   default-provider: ${AGENT_DEFAULT_PROVIDER:groq}
+  telegram:
+    enabled: ${TELEGRAM_ENABLED:false}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
+    max-messages-per-minute: 10
 
   # Ajouter un fournisseur = ajouter un bloc ici (aucun code). Un fournisseur sans api-key est ignore.
   providers:

@@ -43,7 +43,13 @@ public class ApiKeyFilter extends OncePerRequestFilter {
   protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
       throws ServletException, IOException {
     String provided = req.getHeader("X-API-Key");
-    boolean adminRoute = req.getRequestURI().startsWith("/api/v1/knowledge");
+    
+    // boolean adminRoute = req.getRequestURI().startsWith("/api/v1/knowledge");
+    
+    boolean adminRoute =
+    req.getRequestURI().startsWith("/api/v1/knowledge") || req.getRequestURI().startsWith("/api/v1/telegram");
+    
+    
     boolean ok = adminRoute ? same(provided, adminKey) : same(provided, apiKey) || same(provided, adminKey);
     if (!ok) {
       res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
