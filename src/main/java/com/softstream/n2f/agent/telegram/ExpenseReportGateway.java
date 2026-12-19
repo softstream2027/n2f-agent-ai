@@ -17,11 +17,17 @@ public interface ExpenseReportGateway {
   record ExpenseSummary(
       long id, String reference, LocalDate date, String status, BigDecimal totalAmount, String currency) {}
 
+  record ExpenseLineSummary(
+      long id, LocalDate date, String product, BigDecimal totalAmount, BigDecimal taxAmount, String comments) {}
+
   /** Notes de l'employe dont la date est comprise (bornes incluses) entre from et to. */
   List<ExpenseSummary> findExpenses(long employeeId, LocalDate from, LocalDate to);
 
   /** La note, uniquement si elle appartient a cet employe. */
   Optional<ExpenseSummary> findOwnedExpense(long employeeId, long expenseId);
+
+  /** Lignes (articles) de la note, uniquement si elle appartient a cet employe ; vide sinon. */
+  Optional<List<ExpenseLineSummary>> findExpenseLines(long employeeId, long expenseId);
 
   /** PDF BIRT genere par Axelor (meme modele que l'application mobile). Appeler apres findOwnedExpense. */
   byte[] renderPdf(long expenseId);

@@ -2,6 +2,7 @@ package com.softstream.n2f.agent.telegram;
 
 import com.softstream.n2f.agent.config.AgentProperties;
 import com.softstream.n2f.agent.service.ReferenceDataService;
+import com.softstream.n2f.agent.telegram.ExpenseReportGateway.ExpenseLineSummary;
 import com.softstream.n2f.agent.telegram.ExpenseReportGateway.ExpenseSummary;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -171,9 +172,62 @@ public class EmployeeExpenseTools {
     }
   }
 
+  @Tool(
+      description =
+          "Detail des lignes (articles, depenses) d'UNE note de frais de l'employe connecte : date, type de depense,"
+              + " montant TTC, TVA, commentaire. L'id vient de listMyExpenses. Echoue si la note n'appartient pas a"
+              + " l'employe.")
+  public String getMyExpenseLines(
+      @ToolParam(description = "Identifiant de la note de frais (champ id de listMyExpenses)") Long expenseId,
+      ToolContext toolContext) {
+    try {
+      ExpenseReportGateway gw = gateway.getIfAvailable();
+      if (gw == null) {
+        return NOT_AVAILABLE;
+      }
+      if (expenseId == null) {
+        return "Identifiant de note manquant.";
+      }
+      Optional<List<ExpenseLineSummary>> found = gw.findExpenseLines(ctx(toolContext, EMPLOYEE_ID), expenseId);
+      if (found.isEmpty()) {
+        return "Aucune note de frais #" + expenseId + " trouvee pour cet employe.";
+      }
+      List<ExpenseLineSummary> lines = found.get();
+      if (lines.isEmpty()) {
+        return "Cette note ne contient aucune ligne.";
+      }
+      StringBuilder sb = new StringBuilder("Note #" + expenseId + " : " + lines.size() + " ligne(s) :\n");
+      lines.stream().limit(MAX_LIST).forEach(l -> sb.append(lineDetail(l)).append('\n'));
+      if (lines.size() > MAX_LIST) {
+        sb.append("... et ").append(lines.size() - MAX_LIST).append(" autre(s) non affichee(s).");
+      }
+      return sb.toString();
+    } catch (RuntimeException e) {
+      LOG.error("getMyExpenseLines a echoue", e);
+      return AXELOR_ERROR;
+    }
+  }
+
+  private static String lineDetail(ExpenseLineSummary l) {
+    String comment = l.comments() == null || l.comments().isBlank() ? "" : " | " + abbreviate(l.comments(), 200);
+    return "%s | %s | TTC %s | TVA %s%s"
+        .formatted(
+            l.date() == null ? "-" : l.date().format(FR),
+            Objects.toString(l.product(), "-"),
+            l.totalAmount() == null ? "-" : l.totalAmount().toPlainString(),
+            l.taxAmount() == null ? "-" : l.taxAmount().toPlainString(),
+            comment);
+  }
+
+  private static String abbreviate(String s, int max) {
+    String t = s.strip().replaceAll("\\s+", " ");
+    return t.length() > max ? t.substring(0, max) + "..." : t;
+  }
+
   private void deliver(ExpenseReportGateway gw, long chatId, ExpenseSummary e) {
     byte[] pdf = gw.renderPdf(e.id());
-    String name = "note-de-frais-" + Objects.toString(e.reference(), String.valueOf(e.id())) + ".pdf";
+    String ref = Objects.toString(e.reference(), String.valueOf(e.id())).replaceAll("^#+", "");
+    String name = "note-de-frais-" + ref + ".pdf";
     telegram.sendDocument(chatId, name.replaceAll("[^A-Za-z0-9._-]", "_"), pdf, line(e));
   }
 

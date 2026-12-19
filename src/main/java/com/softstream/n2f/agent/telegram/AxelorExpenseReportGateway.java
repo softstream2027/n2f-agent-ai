@@ -98,7 +98,7 @@ public class AxelorExpenseReportGateway implements ExpenseReportGateway {
   }
 
   /** Relit la note et ne la renvoie que si elle appartient bien a l'employe (controle cote Axelor, pas cote modele). */
-  private Optional<ExpenseSummary> loadOwned(long employeeId, long expenseId) {
+  private Optional<JsonNode> loadOwnedRoot(long employeeId, long expenseId) {
     JsonNode root;
     try {
       root = McpJson.unwrap(tools.callTool("get_expense", Map.<String, Object>of("id", expenseId)));
@@ -113,7 +113,47 @@ public class AxelorExpenseReportGateway implements ExpenseReportGateway {
     if (expense.path("employee").path("id").asLong(0) != employeeId) {
       return Optional.empty();
     }
-    return Optional.of(summary(root));
+    return Optional.of(root);
+  }
+
+  private Optional<ExpenseSummary> loadOwned(long employeeId, long expenseId) {
+    return loadOwnedRoot(employeeId, expenseId).map(this::summary);
+  }
+
+  @Override
+  public Optional<List<ExpenseLineSummary>> findExpenseLines(long employeeId, long expenseId) {
+    return loadOwnedRoot(employeeId, expenseId)
+        .map(
+            root -> {
+              List<ExpenseLineSummary> lines = new ArrayList<>();
+              for (JsonNode l : root.path("lines")) {
+                lines.add(
+                    new ExpenseLineSummary(
+                        l.path("id").asLong(),
+                        parseDate(l.path("expenseDate").asText("")),
+                        label(l.path("expenseProduct")),
+                        amount(l.path("totalAmount")),
+                        amount(l.path("totalTax")),
+                        l.path("comments").asText("")));
+              }
+              lines.sort(
+                  Comparator.comparing(
+                          ExpenseLineSummary::date, Comparator.nullsLast(Comparator.<LocalDate>naturalOrder()))
+                      .thenComparingLong(ExpenseLineSummary::id));
+              return lines;
+            });
+  }
+
+  /** Nom lisible d'une reference Axelor (le champ nom depend du modele : name, fullName ou code). */
+  private static String label(JsonNode ref) {
+    for (String field : List.of("name", "fullName", "code")) {
+      String v = ref.path(field).asText("");
+      if (!v.isBlank()) {
+        return v;
+      }
+    }
+    long id = ref.path("id").asLong(0);
+    return id == 0 ? "-" : "article #" + id;
   }
 
   private ExpenseSummary summary(JsonNode root) {
