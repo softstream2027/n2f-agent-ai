@@ -33,7 +33,16 @@ mvn clean spring-boot:run
 docker-compose logs --tail=50
 
 
-curl -sS -X POST http://localhost:3001/api/v1/chat   -H "Content-Type: application/json"   -H "X-API-Key: $AGENT_API_KEY"   -H "X-User-Id: chaima"   -d '{"message":"Je suis Ben Abbes Bassem. . Liste mes dernières notes de frais","conversationId":"test-1"}'
+read -rp "Identifiant Axelor: " AXELOR_USERNAME
+read -srp "Mot de passe Axelor: " AXELOR_PASSWORD; echo
+TOKEN=$(curl -sS http://localhost:3001/api/v1/auth/login \
+  -H "X-API-Key: $AGENT_API_KEY" -H 'Content-Type: application/json' \
+  --data "$(jq -n --arg username "$AXELOR_USERNAME" --arg password "$AXELOR_PASSWORD" '{username:$username,password:$password}')" \
+  | jq -r .accessToken)
+curl -sS -X POST http://localhost:3001/api/v1/chat \
+  -H "Content-Type: application/json" -H "X-API-Key: $AGENT_API_KEY" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"message":"Liste mes dernières notes de frais","conversationId":"test-1"}'
 
 
 # n2f-agent-ai
@@ -66,21 +75,35 @@ Principe de securite : **l'agent n'ecrit jamais dans Axelor**. Le scan renvoie u
 ```bash
 cp .env.example .env        # renseigner DB_PASSWORD, AGENT_API_KEY, une cle LLM, l'URL MCP
 docker compose up -d db
-mvn spring-boot:run         # ou : docker compose up --build
+mvn spring-boot:run         # en local, remplacer host.docker.internal par localhost dans AXELOR_MCP_URL
+# ou : docker compose up --build
 ```
 
 Au demarrage, le log liste les outils MCP decouverts et indique `[expose]` / `[masque]`.
 Ajustez `AGENT_ALLOWED_TOOLS` d'apres cette liste.
 
-## API (en-tete `X-API-Key`, et `X-User-Id` optionnel pour isoler les conversations)
+## API
+
+La connexion utilisateur vérifie les identifiants Axelor via MCP et renvoie un JWT valable cinq minutes. Le mot de
+passe n'est pas conservé par l'agent. Le client doit appeler la connexion sous HTTPS, puis envoyer le JWT dans
+`Authorization: Bearer ...` aux routes de chat. `X-User-Id` n'est pas une preuve d'identité.
+
+Cette intégration couvre le chat. Le webhook Telegram n'a pas encore de moyen sûr d'obtenir un JWT Axelor par employé ;
+ne l'activez pas pour les appels MCP tant que son flux d'identité distinct n'est pas intégré. Le MCP actuellement
+présent n'expose que des outils de lecture : la création de lignes de frais via le scan n'est donc pas disponible.
 
 ```bash
+# Connexion Axelor (installer jq pour construire le JSON sans exposer les caractères spéciaux)
+TOKEN=$(curl -sS localhost:3001/api/v1/auth/login -H "X-API-Key: $K" -H "Content-Type: application/json" \
+  --data "$(jq -n --arg username "$AXELOR_USERNAME" --arg password "$AXELOR_PASSWORD" '{username:$username,password:$password}')" \
+  | jq -r .accessToken)
+
 # Chat
-curl -X POST localhost:3001/api/v1/chat -H "X-API-Key: $K" -H "X-User-Id: u42" -H "Content-Type: application/json" \
+curl -X POST localhost:3001/api/v1/chat -H "X-API-Key: $K" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"message":"Combien de notes de frais en attente ?","provider":"groq"}'
 
 # Flux SSE
-curl -N -X POST localhost:3001/api/v1/chat/stream -H "X-API-Key: $K" -H "Content-Type: application/json" \
+curl -N -X POST localhost:3001/api/v1/chat/stream -H "X-API-Key: $K" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"message":"Resume mes depenses de novembre","conversationId":"abc"}'
 
 # Scan d'un justificatif (JPEG, PNG, WEBP ou PDF, 10 Mo max)
@@ -118,7 +141,7 @@ curl -X POST localhost:3001/api/v1/expenses/scan -H "X-API-Key: $K" \
 
 ## Points d'attention
 
-- **Cle d'API dans l'app mobile** : elle peut etre extraite. En production, passez par votre backend ou une passerelle qui authentifie l'utilisateur (JWT) et ajoute `X-User-Id`.
+- **Cle d'API dans l'app mobile** : elle peut etre extraite. `X-API-Key` reste une cle applicative, distincte du JWT Axelor ; ne l'embarquez pas dans une application distribuee. Exposez l'agent derriere un backend de confiance.
 - **Un Axelor par deploiement** : l'URL MCP est unique. Plusieurs clients = une instance de l'agent par client (ou une resolution MCP par requete, a developper).
 - **Vision** : seuls les fournisseurs `vision: true` peuvent scanner. Les photos sont reduites a 2000 px ; l'orientation EXIF n'est pas corrigee.
 - **Dimensions pgvector** : changer de modele d'embedding impose de recreer la table `n2f_knowledge` (ou d'en changer le nom) et de reindexer.

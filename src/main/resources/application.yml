@@ -53,15 +53,7 @@ spring:
 
     mcp:
       client:
-        enabled: true
-        type: SYNC
-        initialized: true
-        request-timeout: ${MCP_REQUEST_TIMEOUT:30s}
-        streamable-http:
-          connections:
-            axelor:
-              url: ${AXELOR_MCP_URL:http://localhost:3000}
-              endpoint: ${AXELOR_MCP_ENDPOINT:/mcp}
+        enabled: false
 
 agent:
   default-provider: ${AGENT_DEFAULT_PROVIDER:groq}
@@ -99,7 +91,9 @@ agent:
       vision: false
 
   mcp:
-    api-key: ${MCP_API_KEY:}
+    url: ${AXELOR_MCP_URL:http://localhost:8090}
+    endpoint: ${AXELOR_MCP_ENDPOINT:/mcp}
+    auth-endpoint: ${AXELOR_MCP_AUTH_ENDPOINT:/auth/token}
     # Lecture seule par defaut. Motifs avec * ; le prefixe de connexion MCP eventuel est ignore.
     allowed-tools: ${AGENT_ALLOWED_TOOLS:search_*,get_*,list_*,count_*}
     blocked-tools: ${AGENT_BLOCKED_TOOLS:}

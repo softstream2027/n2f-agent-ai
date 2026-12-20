@@ -13,14 +13,16 @@ public record AgentProperties(
     Mcp mcp,
     Memory memory,
     Expense expense,
-    Security security) {
+    Security security,
+    Auth auth) {
 
   public AgentProperties {
     providers = providers == null ? Map.of() : providers;
-    mcp = mcp == null ? new Mcp(null, null, null) : mcp;
+    mcp = mcp == null ? new Mcp(null, null) : mcp;
     memory = memory == null ? new Memory(null) : memory;
     expense = expense == null ? new Expense(null, null, null, null, null, null) : expense;
-    security = security == null ? new Security(null, null, null) : security;
+    security = security == null ? new Security(null) : security;
+    auth = auth == null ? new Auth(null, null, null, null, null, null) : auth;
   }
 
   /** Fournisseur LLM expose par un endpoint compatible OpenAI. */
@@ -47,11 +49,15 @@ public record AgentProperties(
     }
   }
 
-  /** Filtrage des outils MCP exposes au modele (motifs avec *). */
-  public record Mcp(List<String> allowedTools, List<String> blockedTools, String apiKey) {
+  /**
+   * userTools : outils MCP visibles du modele pour un utilisateur connecte (motifs avec *). Par defaut uniquement les
+   * outils "mes ..." du serveur MCP, qui lisent l'identite dans _meta.userId, et les referentiels.
+   */
+  public record Mcp(List<String> userTools, String apiKey) {
     public Mcp {
-      allowedTools = clean(allowedTools);
-      blockedTools = clean(blockedTools);
+      userTools = userTools == null || userTools.isEmpty()
+          ? List.of("list_my_*", "get_my_*", "search_expense_products")
+          : clean(userTools);
     }
   }
 
@@ -77,16 +83,29 @@ public record AgentProperties(
     }
   }
 
-  public record Security(Boolean enabled, String apiKey, String adminApiKey) {
-    public boolean isEnabled() {
-      return enabled == null || enabled;
+  /** Cle d'administration (base documentaire, liaisons Telegram). Les utilisateurs s'authentifient par JWT. */
+  public record Security(String adminApiKey) {}
+
+  /**
+   * Authentification des utilisateurs : l'utilisateur se connecte a Axelor, puis echange sa session contre un JWT
+   * court signe par l'agent. axelorBaseUrl est fixe par la configuration (jamais fourni par le client).
+   */
+  public record Auth(
+      String axelorBaseUrl,
+      String sessionCookie,
+      String jwtSecret,
+      Integer ttlMinutes,
+      String issuer,
+      String audience) {
+    public Auth {
+      sessionCookie = StringUtils.hasText(sessionCookie) ? sessionCookie.trim() : "JSESSIONID";
+      ttlMinutes = ttlMinutes == null ? 15 : Math.max(1, Math.min(ttlMinutes, 60));
+      issuer = StringUtils.hasText(issuer) ? issuer.trim() : "n2f-agent";
+      audience = StringUtils.hasText(audience) ? audience.trim() : "n2f-agent-api";
     }
   }
 
   private static List<String> clean(List<String> values) {
-    if (values == null) {
-      return List.of();
-    }
     return values.stream().filter(StringUtils::hasText).map(String::trim).toList();
   }
 }
