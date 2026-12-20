@@ -1,5 +1,5 @@
 server.port: 3001
-
+server.forward-headers-strategy: native
 spring:
   application.name: n2f-agent-ai
   ai:
