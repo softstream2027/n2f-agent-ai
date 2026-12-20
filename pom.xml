@@ -82,12 +82,6 @@
       <version>${pdfbox.version}</version>
     </dependency>
 
-    <!-- JWT (HS256) sans Spring Security : version geree par Spring Boot -->
-    <dependency>
-      <groupId>com.nimbusds</groupId>
-      <artifactId>nimbus-jose-jwt</artifactId>
-    </dependency>
-
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>
