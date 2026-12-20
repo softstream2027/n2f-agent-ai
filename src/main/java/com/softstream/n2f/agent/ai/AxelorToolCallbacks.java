@@ -28,13 +28,11 @@ public class AxelorToolCallbacks {
   private final ObjectProvider<ToolCallbackProvider> mcp;
   private final ObjectMapper objectMapper;
   private final List<String> allowed;
-  private final List<String> blocked;
 
   public AxelorToolCallbacks(ObjectProvider<ToolCallbackProvider> mcp, AgentProperties props, ObjectMapper objectMapper) {
     this.mcp = mcp;
     this.objectMapper = objectMapper;
-    this.allowed = props.mcp().allowedTools();
-    this.blocked = props.mcp().blockedTools();
+    this.allowed = props.mcp().userTools();
   }
 
   public ToolCallback[] current() {
@@ -103,9 +101,7 @@ public class AxelorToolCallbacks {
   }
 
   boolean isExposed(String toolName) {
-    boolean isAllowed = allowed.stream().anyMatch(g -> matches(g, toolName));
-    boolean isBlocked = blocked.stream().anyMatch(g -> matches(g, toolName));
-    return isAllowed && !isBlocked;
+    return allowed.stream().anyMatch(g -> matches(g, toolName));
   }
 
   /** Motif avec * ; le prefixe de connexion MCP (ex. spring_ai_mcp_client_axelor_) est ignore. */

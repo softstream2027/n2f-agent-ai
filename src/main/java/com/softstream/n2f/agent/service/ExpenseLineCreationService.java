@@ -61,7 +61,7 @@ public class ExpenseLineCreationService {
       Long currencyId,
       Long expenseId,
       MultipartFile file,
-      String mcpToken) {
+      Long mcpUserId) {
 
     // Le client peut ne rien choisir : on utilise le type de frais deja resolu par l'agent a partir du justificatif.
     Long productId = expenseProductId != null ? expenseProductId : draft.expenseProductId();
@@ -90,19 +90,19 @@ public class ExpenseLineCreationService {
 
     Long resolvedCurrencyId = currencyId != null ? currencyId : draft.currencyId();
     if (resolvedCurrencyId == null && draft.currency() != null) {
-      String result = callTool("search_currencies", Map.of("code", draft.currency()), mcpToken);
+      String result = callTool("search_currencies", Map.of("code", draft.currency()), mcpUserId);
       resolvedCurrencyId = extractReferenceId(result);
     }
     if (resolvedCurrencyId != null) args.put("currencyId", resolvedCurrencyId);
 
     Long paymentModeId = draft.paymentModeId();
     if (paymentModeId == null && draft.paymentMethod() != null && !draft.paymentMethod().isBlank()) {
-      String result = callTool("search_payment_modes", Map.of("name", draft.paymentMethod()), mcpToken);
+      String result = callTool("search_payment_modes", Map.of("name", draft.paymentMethod()), mcpUserId);
       paymentModeId = extractReferenceId(result);
     }
     if (paymentModeId != null) args.put("paymentModeId", paymentModeId);
 
-    String previewOrResult = callTool("create_expense_line", args, mcpToken);
+    String previewOrResult = callTool("create_expense_line", args, mcpUserId);
     if (!confirm) {
       return new ExpenseCreation(true, false, false, null, expenseId, "preview",
           previewOrResult, List.of());
@@ -116,7 +116,7 @@ public class ExpenseLineCreationService {
 
     if (expenseId != null) {
       try {
-        String expense = callTool("get_expense", Map.of("id", expenseId), mcpToken);
+        String expense = callTool("get_expense", Map.of("id", expenseId), mcpUserId);
         Long version = extractVersion(expense);
         if (version == null) {
           throw new IllegalStateException("Version de la note introuvable.");
@@ -125,19 +125,19 @@ public class ExpenseLineCreationService {
             "id", expenseId,
             "expenseLineIdList", List.of(lineId),
             "confirm", true,
-          "version", version), mcpToken);
+          "version", version), mcpUserId);
         if (file != null && !file.isEmpty()) {
           Map<String, Object> attachmentArgs = new LinkedHashMap<>();
           attachmentArgs.put("expenseLineId", lineId);
           attachmentArgs.put("fileName", file.getOriginalFilename());
           attachmentArgs.put("contentBase64", Base64.getEncoder().encodeToString(file.getBytes()));
-          String attachmentResult = callTool("add_expense_line_attachment", attachmentArgs, mcpToken);
+          String attachmentResult = callTool("add_expense_line_attachment", attachmentArgs, mcpUserId);
           return new ExpenseCreation(true, true, true, lineId, expenseId, "attached",
               attachResult + "\nJustificatif attaché : " + attachmentResult, List.of());
         }
         return new ExpenseCreation(true, true, true, lineId, expenseId, "attached", attachResult, List.of());
       } catch (Exception e) {
-        return rollbackLine(lineId, expenseId, e, mcpToken);
+        return rollbackLine(lineId, expenseId, e, mcpUserId);
       }
     }
 
@@ -145,9 +145,9 @@ public class ExpenseLineCreationService {
         previewOrResult, List.of());
   }
 
-  private ExpenseCreation rollbackLine(Long lineId, Long expenseId, Exception failure, String mcpToken) {
+  private ExpenseCreation rollbackLine(Long lineId, Long expenseId, Exception failure, Long mcpUserId) {
     try {
-      callTool("delete_expense_line", Map.of("id", lineId, "confirm", true), mcpToken);
+      callTool("delete_expense_line", Map.of("id", lineId, "confirm", true), mcpUserId);
       return new ExpenseCreation(true, true, false, lineId, expenseId, "creation_rolled_back",
           "Échec de la création complète ; la ligne a été supprimée. Cause : " + failure.getMessage(), List.of());
     } catch (RuntimeException cleanupFailure) {
@@ -157,10 +157,10 @@ public class ExpenseLineCreationService {
     }
   }
 
-  private String callTool(String name, Map<String, Object> arguments, String token) {
-    return token == null || token.isBlank()
+  private String callTool(String name, Map<String, Object> arguments, Long userId) {
+    return userId == null
         ? axelorTools.callTool(name, arguments)
-        : axelorTools.callTool(name, arguments, token);
+        : axelorTools.callTool(name, arguments, userId);
   }
 
   private Long extractId(String text) {
