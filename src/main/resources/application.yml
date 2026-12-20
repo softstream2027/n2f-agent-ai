@@ -47,3 +47,4 @@ receipt:
   max-bytes: 4194304
   ttl-minutes: 15
   expected-currency: ${RECEIPT_CURRENCY:}   # ex. EUR ou TND ; vide = pas de contrôle
+  

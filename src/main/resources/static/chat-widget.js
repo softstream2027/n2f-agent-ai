@@ -89,13 +89,33 @@
     return p ? decodeURIComponent(p.slice(name.length + 1)) : null;
   }
 
+  // Le cookie de session d'Axelor n'est envoyé qu'à son propre hôte : l'agent doit donc être servi
+  // sous le même domaine qu'Axelor (ex. https://axelor.exemple.com/agent), sinon l'échange échoue.
+  function crossHostHint() {
+    try {
+      return new URL(BASE).hostname !== window.location.hostname
+        ? " L'assistant est servi depuis un autre domaine (" + new URL(BASE).hostname + ") : le cookie de session d'Axelor ne lui est pas transmis. " +
+          "Servez-le sous le domaine d'Axelor (ex. /agent)."
+        : '';
+    } catch (e) { return ''; }
+  }
+
   async function exchange() {
     var csrf = getCookie('CSRF-TOKEN');
-    if (!csrf) throw new Error('Jeton CSRF introuvable. Reconnectez-vous à Axelor.');
-    var r = await fetch(BASE + '/auth/exchange', {
-      method: 'POST', credentials: 'include', headers: { 'X-CSRF-Token': csrf }
-    });
-    if (!r.ok) throw new Error('Session Axelor introuvable. Reconnectez-vous.');
+    if (!csrf) throw new Error('Jeton CSRF introuvable. Reconnectez-vous à Axelor.' + crossHostHint());
+    var r;
+    try {
+      r = await fetch(BASE + '/auth/exchange', {
+        method: 'POST', credentials: 'include', headers: { 'X-CSRF-Token': csrf }
+      });
+    } catch (e) {
+      throw new Error("L'assistant est injoignable." + crossHostHint());
+    }
+    if (!r.ok) {
+      var msg = 'Session Axelor introuvable. Reconnectez-vous.';
+      try { var j = await r.json(); if (j && j.message) msg = j.message + '.'; } catch (e) { /* corps non JSON */ }
+      throw new Error(msg + crossHostHint());
+    }
     token = (await r.json()).access_token;
   }
 
@@ -278,7 +298,7 @@
     box.appendChild(err);
 
     var actions = el('div', 'actions');
-    var ok = el('button', 'ok', 'Créer le brouillon');
+    var ok = el('button', 'ok', 'Créer la note de frais');
     var no = el('button', 'no', 'Annuler');
     ok.type = 'button';
     no.type = 'button';
@@ -308,7 +328,7 @@
         if (!r.ok) throw new Error(await errMsg(r));
         var res = await r.json();
         box.remove();
-        addMsg('bot', res.message || 'Brouillon créé.');
+        addMsg('bot', res.message || 'Note de frais créée.');
       } catch (e) {
         showErr(e.message || 'Création impossible.');
         lock(false);
