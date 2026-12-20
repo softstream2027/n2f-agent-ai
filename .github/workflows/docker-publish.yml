@@ -4,8 +4,6 @@ on:
   push:
     branches: ['**']
     tags: ['v*.*.*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -18,9 +16,8 @@ concurrency:
 env:
   IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/n2f-agent-ai
 
-
+jobs:
   docker:
-    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
