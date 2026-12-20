@@ -53,7 +53,15 @@ spring:
 
     mcp:
       client:
-        enabled: false
+        enabled: true
+        type: SYNC
+        initialized: true
+        request-timeout: ${MCP_REQUEST_TIMEOUT:30s}
+        streamable-http:
+          connections:
+            axelor:
+              url: ${AXELOR_MCP_URL:http://localhost:8090}
+              endpoint: ${AXELOR_MCP_ENDPOINT:/mcp}
 
 agent:
   default-provider: ${AGENT_DEFAULT_PROVIDER:groq}
