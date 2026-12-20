@@ -1,0 +1,4 @@
+server.servlet.context-path: /axelor-erp/agent
+agent:
+  cors-origins: http://localhost:8080
+  frame-ancestors: "'self' http://localhost:8080"

@@ -1,34 +1,35 @@
 services:
-  db:
-    image: pgvector/pgvector:pg16
+  mcp-server:
+    build: ./mcp-server
     environment:
-      POSTGRES_DB: n2f_agent
-      POSTGRES_USER: n2f
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?definir DB_PASSWORD dans .env}
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    ports:
-      - "127.0.0.1:5437:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U n2f -d n2f_agent"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      AXELOR_BASE_URL: ${AXELOR_BASE_URL_DOCKER:-http://host.docker.internal:8080/axelor-erp}
+      MCP_INTERNAL_KEY: ${MCP_INTERNAL_KEY}
+      EXPENSE_WRITE_ENABLED: ${EXPENSE_WRITE_ENABLED:-true}
+      EXPENSE_LINES_FIELD: ${EXPENSE_LINES_FIELD:-generalExpenseLineList}
+    extra_hosts: ["host.docker.internal:host-gateway"]
 
-  agent:
-    build: .
-    env_file: .env
+  ai-agent:
+    build: ./n2f-agent-ai
     environment:
-      DB_URL: jdbc:postgresql://db:5432/n2f_agent
-      DB_USER: n2f
-      AXELOR_MCP_URL: ${AXELOR_MCP_URL:-http://host.docker.internal:8090}
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "3001:3001"
+      AXELOR_BASE_URL: ${AXELOR_BASE_URL_DOCKER:-http://host.docker.internal:8080/axelor-erp}
+      MCP_SERVER_URL: http://mcp-server:8081
+      MCP_INTERNAL_KEY: ${MCP_INTERNAL_KEY}
+      AGENT_JWT_SECRET: ${AGENT_JWT_SECRET}
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      LLM_MODEL: ${LLM_MODEL:-openai/gpt-oss-20b}
+      RECEIPT_MODEL: ${RECEIPT_MODEL:-qwen/qwen3.8-27b}
+      AGENT_VISION_PROVIDER: ${AGENT_VISION_PROVIDER:-groq}
+      AGENT_VISION_FALLBACK: ${AGENT_VISION_FALLBACK:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_VISION_MODEL: ${GEMINI_VISION_MODEL:-gemini-3.5-flash}
+      RECEIPT_CURRENCY: ${RECEIPT_CURRENCY:-}
+    depends_on: [mcp-server]
+    extra_hosts: ["host.docker.internal:host-gateway"]
 
-volumes:
-  pgdata:
+  # Reverse proxy : même origine qu'Axelor, donc les cookies (Path=/axelor-erp) partent vers l'agent.
+  proxy:
+    image: nginx:1.27-alpine
+    ports: ["80:80"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [ai-agent]
