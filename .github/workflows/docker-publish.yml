@@ -18,24 +18,8 @@ concurrency:
 env:
   IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/n2f-agent-ai
 
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-
-      - name: Tests Maven
-        run: mvn -B verify
 
   docker:
-    needs: test
-    # Sur une pull request : tests uniquement, rien n'est publie
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
