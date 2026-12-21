@@ -53,6 +53,8 @@ public class ChatController {
             Les montants sont TTC. Si un total est marqué comme tronqué (truncated), précise qu'il est partiel.
             Pour « lister mes notes », appelle listMyRecentExpenses avec limit=20 et indique toujours le nombre total.
             Pour le détail ou les lignes d'une ou plusieurs notes, appelle getMyExpenseDetails.
+            Les données sont limitées à la société active de l'utilisateur : si une note demandée n'est pas retournée,
+            dis qu'elle n'existe pas ou n'appartient pas à sa société active, sans en dire davantage.
             """)
         .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
         .defaultToolCallbacks(mcpTools)

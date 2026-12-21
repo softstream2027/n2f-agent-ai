@@ -1,5 +1,5 @@
 server.port: 3001
-server.forward-headers-strategy: native
+
 spring:
   application.name: n2f-agent-ai
   ai:
@@ -47,4 +47,7 @@ receipt:
   max-bytes: 4194304
   ttl-minutes: 15
   expected-currency: ${RECEIPT_CURRENCY:}   # ex. EUR ou TND ; vide = pas de contrôle
-  
+
+# Derrière Caddy (TLS terminé au proxy) : lire X-Forwarded-* pour voir le vrai schéma/hôte (https) et
+# reconnaître la même origine. Sans effet en local (pas de proxy).
+server.forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
