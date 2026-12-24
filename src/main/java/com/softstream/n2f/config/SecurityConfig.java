@@ -68,7 +68,8 @@ public class SecurityConfig {
             .contentSecurityPolicy(c -> c.policyDirectives("frame-ancestors " + frameAncestors)))
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(a -> a
-            .requestMatchers("/auth/exchange", "/actuator/health", "/chat-widget.js", "/widget.html").permitAll()
+            .requestMatchers("/auth/exchange", "/auth/login", "/actuator/health", "/chat-widget.js", "/widget.html",
+                "/telegram/webhook").permitAll()
             .anyRequest().authenticated())
         .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
         .build();

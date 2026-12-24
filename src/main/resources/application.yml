@@ -13,7 +13,7 @@ spring:
         temperature: 0.2
     mcp.client:
       request-timeout: 30s
-      sse.connections.axelor.url: ${MCP_SERVER_URL:http://localhost:8081}
+      sse.connections.axelor.url: ${MCP_SERVER_URL:http://localhost:3000}
 
 axelor.base-url: ${AXELOR_BASE_URL:http://localhost:8080/axelor-erp}
 agent:
@@ -30,7 +30,7 @@ agent.frame-ancestors: "${AGENT_FRAME_ANCESTORS:'self'}"
 
 agent.rate-limit.max-per-minute: ${AGENT_RATE_LIMIT:20}
 
-mcp.base-url: ${MCP_SERVER_URL:http://localhost:8081}
+mcp.base-url: ${MCP_SERVER_URL:http://localhost:3000}
 spring.servlet.multipart:
   max-file-size: 4MB       # limite Groq : image base64 <= 4 Mo
   max-request-size: 5MB
@@ -51,3 +51,30 @@ receipt:
 # Derrière Caddy (TLS terminé au proxy) : lire X-Forwarded-* pour voir le vrai schéma/hôte (https) et
 # reconnaître la même origine. Sans effet en local (pas de proxy).
 server.forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:native}
+
+# Pannes transitoires des fournisseurs (503 « forte demande »...) : échouer vite pour basculer sur le secours.
+# Par défaut Spring AI fait 10 essais, avec des attentes jusqu'à 3 min : le proxy ou le navigateur abandonne avant.
+spring.ai.retry:
+  max-attempts: ${AI_RETRY_MAX_ATTEMPTS:2}
+  backoff:
+    initial-interval: 1s
+    multiplier: 2
+    max-interval: 5s
+spring.http.client:
+  connect-timeout: 5s
+  read-timeout: ${AI_READ_TIMEOUT:45s}
+
+# Suivi des fournisseurs LLM (cause des échecs, tokens, quota restant) : voir LlmMonitor
+llm.monitor:
+  log-success: ${LLM_LOG_SUCCESS:true}          # une ligne INFO par appel réussi (tokens, quota restant, bilan du jour)
+  summary-interval: ${LLM_SUMMARY_INTERVAL:PT30M}  # bilan périodique (durée ISO-8601)
+
+# Telegram (désactivé par défaut). Webhook : https://<domaine-axelor>/agent/telegram/webhook (voir README)
+telegram:
+  enabled: ${TELEGRAM_ENABLED:false}
+  bot-token: ${TELEGRAM_BOT_TOKEN:}
+  bot-username: ${TELEGRAM_BOT_USERNAME:}        # sans @ ; sert à fabriquer le lien t.me/<bot>?start=CODE
+  webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}    # A-Z a-z 0-9 _ - ; ex. openssl rand -hex 32
+  webhook-url: ${TELEGRAM_WEBHOOK_URL:}          # si renseignée, enregistrée automatiquement au démarrage
+  link-max-hours: ${TELEGRAM_LINK_MAX_HOURS:24}  # durée maximale d'une liaison, puis il faut relier le compte
+  keepalive-interval: PT15M

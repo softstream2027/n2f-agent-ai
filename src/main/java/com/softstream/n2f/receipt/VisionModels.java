@@ -11,6 +11,7 @@ import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
 
 /**
  * Modèles vision utilisables pour lire un justificatif, dans l'ordre : fournisseur principal puis secours.
@@ -25,6 +26,7 @@ public class VisionModels {
   public record Target(String name, ChatClient client, OpenAiChatOptions options) {}
 
   private final OpenAiChatModel base;
+  private final RestClient.Builder restClientBuilder;
   private final String groqModel;
   private final String geminiModel;
   private final String geminiBaseUrl;
@@ -34,6 +36,7 @@ public class VisionModels {
 
   public VisionModels(
       OpenAiChatModel base,
+      RestClient.Builder restClientBuilder,
       @Value("${receipt.vision.provider:groq}") String primary,
       @Value("${receipt.vision.fallback:}") String fallback,
       @Value("${receipt.vision.groq.model:qwen/qwen3.8-27b}") String groqModel,
@@ -42,6 +45,7 @@ public class VisionModels {
       @Value("${receipt.vision.gemini.api-key:}") String geminiApiKey,
       @Value("${receipt.vision.gemini.reasoning-effort:low}") String geminiReasoningEffort) {
     this.base = base;
+    this.restClientBuilder = restClientBuilder;
     this.groqModel = groqModel;
     this.geminiModel = geminiModel;
     this.geminiBaseUrl = geminiBaseUrl;
@@ -74,6 +78,7 @@ public class VisionModels {
             .baseUrl(geminiBaseUrl)
             .apiKey(geminiApiKey)
             .completionsPath("/chat/completions")
+            .restClientBuilder(restClientBuilder.clone()) // timeouts et réglages HTTP de Spring Boot
             .build();
         OpenAiChatModel model = base.mutate().openAiApi(api).build();
         OpenAiChatOptions.Builder opts = OpenAiChatOptions.builder().model(geminiModel).temperature(0.0);

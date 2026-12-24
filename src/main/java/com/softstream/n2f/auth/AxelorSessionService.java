@@ -2,6 +2,7 @@ package com.softstream.n2f.auth;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -9,8 +10,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Valide une session Axelor et la conserve côté serveur (Redis recommandé en production). */
@@ -64,6 +68,78 @@ public class AxelorSessionService {
       log.warn("Validation de session Axelor refusée : {}", e.getClass().getSimpleName());
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session Axelor invalide");
     }
+  }
+
+  /** La session existe encore côté Axelor ? (l'appel prolonge aussi son délai d'inactivité). */
+  public boolean isAlive(AxelorSession s) {
+    try {
+      validate(s.jsessionId(), s.csrf());
+      return true;
+    } catch (ResponseStatusException e) {
+      return false;
+    }
+  }
+
+  /**
+   * Connexion avec les identifiants Axelor de l'utilisateur (application mobile) : l'agent ouvre une session Axelor
+   * pour lui, puis la traite comme celle d'un navigateur. Le mot de passe n'est ni conservé ni journalisé.
+   */
+  public AxelorSession login(String username, String password) {
+    try {
+      ResponseEntity<Void> res = axelor.post()
+          .uri("/callback")
+          .contentType(MediaType.APPLICATION_JSON)
+          .accept(MediaType.APPLICATION_JSON)
+          .body(Map.of("username", username, "password", password))
+          .retrieve()
+          .toBodilessEntity();
+      String sid = cookie(res.getHeaders(), "JSESSIONID");
+      if (sid == null) {
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides");
+      }
+      String csrf = cookie(res.getHeaders(), "CSRF-TOKEN");
+      if (csrf == null) csrf = csrfFor(sid);
+      return validate(sid, csrf);
+    } catch (ResponseStatusException e) {
+      throw e;
+    } catch (RestClientResponseException e) {
+      log.warn("Connexion Axelor refusée : HTTP {}", e.getStatusCode().value());
+      if (e.getStatusCode().is4xxClientError()) {
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identifiants invalides");
+      }
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Axelor indisponible");
+    } catch (Exception e) {
+      log.warn("Connexion Axelor impossible : {}", e.getClass().getSimpleName());
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Axelor indisponible");
+    }
+  }
+
+  /** Le jeton CSRF est parfois émis à la première requête authentifiée plutôt qu'à la connexion. */
+  private String csrfFor(String sessionId) {
+    try {
+      ResponseEntity<Void> res = axelor.get()
+          .uri(infoPath)
+          .header(HttpHeaders.COOKIE, "JSESSIONID=" + sessionId)
+          .retrieve()
+          .toBodilessEntity();
+      String c = cookie(res.getHeaders(), "CSRF-TOKEN");
+      if (c == null) log.warn("Aucun jeton CSRF reçu d'Axelor : les écritures seront refusées");
+      return c == null ? "" : c;
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  static String cookie(HttpHeaders headers, String name) {
+    List<String> all = headers.get(HttpHeaders.SET_COOKIE);
+    if (all == null) return null;
+    for (String c : all) {
+      int semi = c.indexOf(';');
+      String pair = semi < 0 ? c : c.substring(0, semi);
+      int eq = pair.indexOf('=');
+      if (eq > 0 && pair.substring(0, eq).trim().equals(name)) return pair.substring(eq + 1).trim();
+    }
+    return null;
   }
 
   public void save(String jti, AxelorSession s) {

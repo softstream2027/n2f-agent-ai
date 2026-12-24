@@ -56,7 +56,7 @@
     '<div class="' + (PAGE ? 'page' : '') + '">' +
     (PAGE ? '' : '<button class="fab" title="Assistant IA" aria-label="Ouvrir l\'assistant">💬</button>') +
     '<div class="panel' + (PAGE ? ' open' : '') + '">' +
-    '<header><span>Assistant notes de frais</span><button class="new" type="button">Nouvelle conversation</button>' +
+    '<header><span>Assistant notes de frais</span><button class="tg" type="button" title="Lier mon compte Telegram" aria-label="Lier mon compte Telegram">✈</button><button class="new" type="button">Nouvelle conversation</button>' +
     (PAGE ? '' : '<button class="close" type="button" aria-label="Fermer">✕</button>') + '</header>' +
     '<div class="msgs"></div>' +
     '<form><button class="attach" type="button" title="Joindre un justificatif" aria-label="Joindre un justificatif">📎</button>' +
@@ -203,17 +203,58 @@
     return ERR[r.status] || 'Le service a répondu avec une erreur (' + r.status + ').';
   }
 
+  // Décode l'image : createImageBitmap, puis repli sur <img>.decode() (navigateurs/formats qui diffèrent).
+  async function loadImage(file) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(file); } catch (e) { /* repli ci-dessous */ }
+    }
+    var url = URL.createObjectURL(file);
+    try {
+      var img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   // Réduit la photo (max 1600 px, JPEG) : envoi plus rapide, coût LLM moindre, métadonnées EXIF (GPS...) supprimées.
+  // Si le navigateur ne sait pas la décoder, on envoie le fichier d'origine (JPEG/PNG/WebP <= 4 Mo) : le serveur
+  // vérifie le contenu réel.
   async function shrink(file) {
-    var bmp = await createImageBitmap(file);
-    var scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    var img = null;
+    try { img = await loadImage(file); } catch (e) { console.warn('[n2f-widget] décodage impossible', e); }
+    if (!img) {
+      if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 4 * 1024 * 1024) return file;
+      throw new Error("Image illisible par ce navigateur : utilisez une photo JPEG, PNG ou WebP.");
+    }
+    var w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
+    var scale = Math.min(1, 1600 / Math.max(w, h));
     var c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * scale));
-    c.height = Math.max(1, Math.round(bmp.height * scale));
-    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     return new Promise(function (res, rej) {
-      c.toBlob(function (b) { b ? res(b) : rej(new Error("Impossible de lire cette image.")); }, 'image/jpeg', 0.85);
+      c.toBlob(function (blob) { blob ? res(blob) : rej(new Error("Impossible de lire cette image.")); }, 'image/jpeg', 0.85);
     });
+  }
+
+  // Envoi du justificatif ; une seule nouvelle tentative sur coupure réseau (pas sur une réponse HTTP) :
+  // un navigateur bascule souvent de HTTP/3 vers HTTP/2 après un échec.
+  async function postScan(blob) {
+    function once() {
+      var fd = new FormData();
+      fd.append('file', blob, blob.name || 'justificatif.jpg');
+      return api('/api/receipts/scan', { method: 'POST', body: fd });
+    }
+    try {
+      return await once();
+    } catch (e) {
+      if (!(e instanceof TypeError)) throw e;
+      console.warn('[n2f-widget] envoi du justificatif interrompu, nouvel essai', e);
+      return await once();
+    }
   }
 
   function el(tag, cls, text) {
@@ -244,17 +285,18 @@
     wait.classList.add('typing');
     try {
       var blob = await shrink(file);
-      var fd = new FormData();
-      fd.append('file', blob, 'justificatif.jpg');
-      var r = await api('/api/receipts/scan', { method: 'POST', body: fd });
+      var r = await postScan(blob);
       if (!r.ok) throw new Error(await errMsg(r));
       var data = await r.json();
       wait.remove();
       renderReview(data);
     } catch (e) {
+      console.warn('[n2f-widget] scan échoué', e);
       wait.classList.remove('typing');
       wait.classList.add('err');
-      fill(wait, e.message || "Impossible d'analyser ce justificatif.");
+      fill(wait, e instanceof TypeError
+        ? "L'envoi du justificatif a échoué (connexion interrompue). Réessayez."
+        : (e.message || "Impossible d'analyser ce justificatif."));
     } finally {
       setBusy(false);
       fileInput.value = '';
@@ -346,6 +388,43 @@
     msgs.scrollTop = msgs.scrollHeight;
   }
 
+  // ---------- Liaison du compte Telegram ----------
+  async function linkTelegram() {
+    if (busy) return;
+    var wait = addMsg('bot', 'Préparation du lien Telegram…');
+    wait.classList.add('typing');
+    try {
+      var r = await api('/api/telegram/link-code', { method: 'POST' });
+      if (r.status === 404) throw new Error("Telegram n'est pas activé sur ce serveur.");
+      if (!r.ok) throw new Error(await errMsg(r));
+      var d = await r.json();
+      wait.classList.remove('typing');
+      wait.textContent = '';
+      wait.appendChild(document.createTextNode(
+        'Pour lier votre compte Telegram (valable ' + Math.max(1, Math.round(d.expiresIn / 60)) + ' min), '));
+      if (typeof d.link === 'string' && /^https:\/\/t\.me\/[A-Za-z0-9_]+\?start=[A-Za-z0-9]+$/.test(d.link)) {
+        var a = document.createElement('a');
+        a.href = d.link;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = 'ouvrez ce lien';
+        wait.appendChild(a);
+        wait.appendChild(document.createTextNode(', ou envoyez '));
+      } else {
+        wait.appendChild(document.createTextNode('envoyez '));
+      }
+      var code = document.createElement('strong');
+      code.textContent = '/start ' + d.code;
+      wait.appendChild(code);
+      wait.appendChild(document.createTextNode(' au bot.'));
+    } catch (e) {
+      wait.classList.remove('typing');
+      wait.classList.add('err');
+      fill(wait, e.message || 'Impossible de préparer le lien Telegram.');
+    }
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
   async function newConversation() {
     var old = convId;
     convId = newId();
@@ -364,6 +443,7 @@
     input.style.height = Math.min(input.scrollHeight, 100) + 'px';
   });
   $('.new').addEventListener('click', newConversation);
+  $('.tg').addEventListener('click', linkTelegram);
   attachBtn.addEventListener('click', function () { if (!busy) fileInput.click(); });
   fileInput.addEventListener('change', function () { onFile(fileInput.files[0]); });
   if (!PAGE) {

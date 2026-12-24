@@ -4,6 +4,7 @@ import com.softstream.n2f.receipt.ExpenseWriteClient.Product;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.softstream.n2f.monitor.LlmMonitor;
 import com.softstream.n2f.receipt.VisionModels.Target;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -16,6 +17,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Component;
@@ -57,12 +59,14 @@ public class ReceiptExtractor {
 
   private final VisionModels vision;
   private final ObjectMapper mapper;
+  private final LlmMonitor monitor;
   private final String expectedCurrency;
 
-  public ReceiptExtractor(VisionModels vision, ObjectMapper mapper,
+  public ReceiptExtractor(VisionModels vision, ObjectMapper mapper, LlmMonitor monitor,
                           @Value("${receipt.expected-currency:}") String expectedCurrency) {
     this.vision = vision;
     this.mapper = mapper;
+    this.monitor = monitor;
     this.expectedCurrency = expectedCurrency == null ? "" : expectedCurrency.trim().toUpperCase(Locale.ROOT);
   }
 
@@ -72,7 +76,12 @@ public class ReceiptExtractor {
     String catalog = products.isEmpty()
         ? "(aucune catégorie disponible)"
         : products.stream().map(p -> p.id() + " = " + p.name()).collect(Collectors.joining("\n"));
+    long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(100);
     for (Target t : vision.targets()) {
+      if (System.nanoTime() > deadline) {
+        log.warn("Délai global dépassé : fournisseur vision {} ignoré", t.name());
+        break;
+      }
       try {
         raw = call(t, image, mime, catalog);
         if (raw != null) {
@@ -80,8 +89,8 @@ public class ReceiptExtractor {
           break;
         }
       } catch (RuntimeException e) {
-        // Seule la classe est journalisée : jamais de contenu du justificatif ni de clé.
-        log.warn("Vision {} indisponible ou réponse illisible : {}", t.name(), e.getClass().getSimpleName());
+        // Cause (surcharge, quota, clé, modèle...), tokens et bilan du jour : journalisés par le moniteur.
+        monitor.recordFailure(t.name(), t.options().getModel(), e);
       }
     }
 
@@ -122,13 +131,18 @@ public class ReceiptExtractor {
   }
 
   private RawReceipt call(Target t, byte[] image, String mime, String catalog) {
-    String text = t.client().prompt()
+    ChatResponse resp = t.client().prompt()
         .system(SYSTEM)
         .user(u -> u.text("Catégories possibles (id = nom) :\n" + catalog + "\n\nAnalyse ce justificatif.")
             .media(MimeTypeUtils.parseMimeType(mime), new ByteArrayResource(image)))
         .options(t.options())
         .call()
-        .content();
+        .chatResponse();
+    String text = null;
+    if (resp != null) {
+      monitor.recordSuccess(t.name(), t.options().getModel(), resp.getMetadata().getUsage());
+      if (resp.getResult() != null) text = resp.getResult().getOutput().getText();
+    }
     return parseJson(mapper, text);
   }
 
