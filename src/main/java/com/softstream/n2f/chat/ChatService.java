@@ -1,7 +1,7 @@
 package com.softstream.n2f.chat;
 
 import com.softstream.n2f.auth.AxelorSession;
-import com.softstream.n2f.invoice.AxelorClient;
+import com.softstream.n2f.auth.AxelorClient;
 import com.softstream.n2f.monitor.LlmMonitor;
 import java.util.List;
 import java.util.Locale;
