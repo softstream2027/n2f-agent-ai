@@ -32,8 +32,8 @@ agent.rate-limit.max-per-minute: ${AGENT_RATE_LIMIT:20}
 
 mcp.base-url: ${MCP_SERVER_URL:http://localhost:3000}
 spring.servlet.multipart:
-  max-file-size: 4MB       # limite Groq : image base64 <= 4 Mo
-  max-request-size: 5MB
+  max-file-size: 10MB      # l'image est réduite avant l'envoi au modèle
+  max-request-size: 11MB
 receipt:
   vision:
     provider: ${AGENT_VISION_PROVIDER:groq}        # fournisseur principal : groq | gemini
@@ -44,7 +44,7 @@ receipt:
       api-key: ${GEMINI_API_KEY:}
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
       reasoning-effort: low
-  max-bytes: 4194304
+  max-bytes: 10485760
   ttl-minutes: 15
   expected-currency: ${RECEIPT_CURRENCY:}   # ex. EUR ou TND ; vide = pas de contrôle
 

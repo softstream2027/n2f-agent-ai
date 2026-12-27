@@ -49,7 +49,7 @@ public class ReceiptService {
   private final long maxBytes;
 
   public ReceiptService(ReceiptExtractor extractor, ExpenseWriteClient writer, PendingScanStore store,
-                        @Value("${receipt.max-bytes:4194304}") long maxBytes) {
+                        @Value("${receipt.max-bytes:10485760}") long maxBytes) {
     this.extractor = extractor;
     this.writer = writer;
     this.store = store;
@@ -58,11 +58,14 @@ public class ReceiptService {
 
   public ScanResponse scan(AxelorSession s, byte[] bytes) {
     if (bytes == null || bytes.length == 0) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Fichier vide");
-    if (bytes.length > maxBytes) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Image trop volumineuse");
+    if (bytes.length > maxBytes) throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Fichier trop volumineux (10 Mo maximum)");
     String mime = ImageValidator.detectMime(bytes);
     if (mime == null) {
-      throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Format non pris en charge (JPEG, PNG ou WebP)");
+      throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Format non pris en charge (JPEG, PNG, WebP ou PDF)");
     }
+
+    // Image envoyée au modèle ; le fichier original reste celui qui sera joint dans Axelor
+    var prepared = ReceiptImagePreparer.prepare(bytes, mime);
 
     List<Product> products;
     try {
@@ -72,7 +75,10 @@ public class ReceiptService {
       products = List.of();
     }
 
-    Extraction ex = extractor.extract(bytes, mime, products);
+    Extraction ex = extractor.extract(prepared.bytes(), prepared.mime(), products);
+    if (prepared.pages() > 1) {
+      ex.warnings().add("PDF de " + prepared.pages() + " pages : seule la première a été analysée.");
+    }
     if (products.isEmpty()) {
       ex.warnings().add("Aucune catégorie de frais disponible : vérifiez les produits « frais » dans Axelor.");
     }

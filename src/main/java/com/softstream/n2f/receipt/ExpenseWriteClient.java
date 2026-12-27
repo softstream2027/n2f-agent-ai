@@ -60,7 +60,7 @@ public class ExpenseWriteClient {
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("Sérialisation impossible");
     }
-    String ext = "image/png".equals(mime) ? "png" : "image/webp".equals(mime) ? "webp" : "jpg";
+    String ext = "application/pdf".equals(mime) ? "pdf" : "image/png".equals(mime) ? "png" : "image/webp".equals(mime) ? "webp" : "jpg";
     mb.part("file", new ByteArrayResource(image) {
       @Override
       public String getFilename() {
