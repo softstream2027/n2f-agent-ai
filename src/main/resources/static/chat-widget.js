@@ -32,6 +32,12 @@
     '.m.bot{align-self:flex-start;background:#fff;border:1px solid #e5e7eb;border-bottom-left-radius:4px}',
     '.m.err{background:#fef2f2;border-color:#fecaca;color:#991b1b}',
     '.m.typing{color:#6b7280;font-style:italic}',
+    '.m.bot .h{font-weight:600;margin:4px 0}',
+    '.m.bot ul,.m.bot ol{margin:4px 0;padding-left:18px}',
+    '.tbl{overflow-x:auto;margin:6px 0;white-space:normal}',
+    'table{border-collapse:collapse;font-size:13px}',
+    'th,td{border:1px solid #e5e7eb;padding:5px 8px;text-align:left}',
+    'th{background:#f3f4f6;font-weight:600}',
     'form{display:flex;gap:8px;padding:10px;border-top:1px solid #e5e7eb;background:#fff}',
     'textarea{flex:1;resize:none;border:1px solid #d1d5db;border-radius:10px;padding:9px 10px;font-size:14px;max-height:100px;outline:none}',
     'textarea:focus{border-color:#2563eb}',
@@ -132,24 +138,67 @@
     throw new Error('Session expirée. Reconnectez-vous à Axelor.');
   }
 
-  // Rendu sûr : textContent uniquement, avec **gras** en seule mise en forme.
-  function fill(el, text) {
-    el.textContent = '';
-    String(text).split(/(\*\*[^*]+\*\*)/g).forEach(function (part) {
-      if (/^\*\*[^*]+\*\*$/.test(part)) {
-        var b = document.createElement('strong');
-        b.textContent = part.slice(2, -2);
-        el.appendChild(b);
+  // Rendu Markdown sûr (gras, titres, listes, tableaux) : uniquement createElement et textContent,
+  // jamais innerHTML.
+  function inline(el, text) {
+    String(text).split(/(\*\*[^*]+\*\*|`[^`]+`)/g).forEach(function (part) {
+      var bold = /^\*\*[^*]+\*\*$/.test(part), code = /^`[^`]+`$/.test(part);
+      if (bold || code) {
+        var n = document.createElement(bold ? 'strong' : 'code');
+        n.textContent = bold ? part.slice(2, -2) : part.slice(1, -1);
+        el.appendChild(n);
       } else if (part) {
         el.appendChild(document.createTextNode(part));
       }
     });
   }
 
+  function cells(line) {
+    return line.trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); });
+  }
+
+  function fill(el, text) {
+    el.textContent = '';
+    var lines = String(text).split(/\r?\n/), list = null;
+    function node(tag, parent, content) {
+      var n = document.createElement(tag);
+      if (content != null) inline(n, content);
+      parent.appendChild(n);
+      return n;
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim(), m;
+      var isTable = line.charAt(0) === '|' && /^\|[\s:|-]*-[\s:|-]*$/.test((lines[i + 1] || '').trim());
+      if (isTable) {
+        list = null;
+        var wrap = node('div', el);
+        wrap.className = 'tbl';
+        var table = node('table', wrap);
+        var head = node('tr', table);
+        cells(line).forEach(function (c) { node('th', head, c); });
+        for (i += 2; i < lines.length && lines[i].trim().charAt(0) === '|'; i++) {
+          var tr = node('tr', table);
+          cells(lines[i]).forEach(function (c) { node('td', tr, c); });
+        }
+        i--;
+      } else if ((m = line.match(/^([-*]|\d+\.)\s+(.*)$/))) {
+        var tag = /\d/.test(m[1]) ? 'OL' : 'UL';
+        if (!list || list.tagName !== tag) list = node(tag.toLowerCase(), el);
+        node('li', list, m[2]);
+      } else if (line) {
+        list = null;
+        if ((m = line.match(/^#{1,4}\s+(.*)$/))) node('div', el, m[1]).className = 'h';
+        else node('div', el, line);
+      }
+    }
+  }
+
   function addMsg(role, text) {
     var d = document.createElement('div');
     d.className = 'm ' + role;
-    fill(d, text);
+    // Le message de l'utilisateur est affiché tel quel ; seul l'assistant est mis en forme.
+    if (role === 'user') d.textContent = text;
+    else fill(d, text);
     msgs.appendChild(d);
     msgs.scrollTop = msgs.scrollHeight;
     return d;
