@@ -4,7 +4,7 @@ Assistant qui répond aux questions sur les notes de frais et crée une note à 
 
 > **État au 27/12/2026.** Ce document décrit le code incluant la prise en charge des PDF et des fichiers de 10 Mo.
 > Ces modifications doivent être compilées, déployées et testées. Non relus : `LlmMonitor`, `AxelorClient`,
-> `UserCtx`, `UserScopeService`, `InternalKeyFilter` et les fichiers de déploiement de ces deux services.
+> `UserCtx`, `UserScopeService`, `InternalKeyFilter` et les `Dockerfile` de ces deux services.
 
 ## Sommaire
 1. Architecture
@@ -12,7 +12,7 @@ Assistant qui répond aux questions sur les notes de frais et crée une note à 
 3. API et outils
 4. Configuration
 5. Démarrage et exploitation
-6. Guide du développeur
+6. Guide du développeur, dont le changement de modèle LLM
 7. Sécurité
 8. Forces, limites et feuille de route
 
@@ -128,7 +128,10 @@ Copiez `.env.example` en `.env`. **Ne le committez jamais.** Secrets : `openssl 
 | `EXPENSE_LINES_FIELD` | MCP | Liste des lignes d'une note |
 | `EXPENSE_TYPE_SELECT`, `EXPENSE_PERIOD_YEAR_TYPE` | MCP | Valeurs optionnelles |
 
-`.env.example` utilise `AXELOR_BASE_URL_DOCKER` : vérifiez que le déploiement le transmet bien sous `AXELOR_BASE_URL`.
+En production, les valeurs viennent du fichier `.env` du projet de déploiement `n2f`, et seules les variables listées dans `docker-compose.yml` sont transmises aux conteneurs.
+
+- `LLM_BASE_URL` et `AGENT_RATE_LIMIT` ne sont pas transmises : ajoutez-les pour les modifier.
+- Compose fixe par défaut `EXPENSE_TYPE_SELECT=1` et `EXPENSE_PERIOD_YEAR_TYPE=1`.
 
 Limites d'envoi : 10 Mo par fichier et 11 Mo par requête, dans les deux `application.yml`.
 
@@ -145,9 +148,18 @@ mvn spring-boot:run -Dspring-boot.run.profiles=local
 curl http://localhost:3001/axelor-erp/agent/actuator/health
 ```
 
-En production :
+En production, les services sont définis dans `n2f/docker-compose.yml` :
+
+| Service | Image | Port |
+|---|---|---|
+| `n2f-agent-ai` | `softstream2027/n2f-agent-ai:n2f` | 3001, lié à `127.0.0.1` |
+| `n2f-mcp-server` | `softstream2027/n2f-mcp-expense:n2f` | 3000, non publié |
+
+Avec `pull_policy: always`, construisez **et poussez** l'image avant de redéployer. `rebuild.sh` concerne l'application Axelor.
 
 ```bash
+cd /mnt/data/n2f
+docker compose up -d n2f-mcp-server n2f-agent-ai
 docker ps
 docker logs --tail 80 n2f-agent-ai
 docker logs --tail 80 n2f-mcp-server
@@ -176,6 +188,45 @@ docker logs --tail 80 n2f-mcp-server
 
 Avant de livrer : `mvn test`, puis un essai avec une image, un PDF et un gros fichier.
 
+### Changer de modèle LLM
+
+Pour changer seulement de modèle, modifiez `n2f/.env`, sans reconstruire :
+
+| Besoin | Variable |
+|---|---|
+| Modèle du chat (avec appel d'outils) | `LLM_MODEL` |
+| Clé du fournisseur principal | `GROQ_API_KEY` |
+| Modèle de scan principal (vision) | `RECEIPT_MODEL` |
+| Scan de secours | `GEMINI_VISION_MODEL`, `GEMINI_API_KEY` |
+
+```bash
+cd /mnt/data/n2f
+docker compose up -d n2f-agent-ai
+docker logs --tail 80 n2f-agent-ai
+```
+
+Testez ensuite une question avec des données (appel d'outil) et un scan.
+
+**Changer de fournisseur** (API compatible OpenAI) : ajoutez dans `docker-compose.yml`, sous `n2f-agent-ai` → `environment` :
+
+```yaml
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://api.groq.com/openai}
+```
+
+- La clé reste dans `GROQ_API_KEY`, quel que soit le fournisseur.
+- Le scan « groq » partage cette connexion : adaptez aussi `RECEIPT_MODEL`.
+- Si le chemin n'est pas `/v1/chat/completions`, réglez `spring.ai.openai.chat.completions-path`.
+
+**Modifier le code** (projet `n2f-agent-ai`) :
+
+| Modification | Fichier |
+|---|---|
+| Température, adresse, nouveaux essais | `application.yml` |
+| Consignes et outils du chat | `chat/ChatService.java` |
+| Fournisseurs de scan | `receipt/VisionModels.java` |
+| Consignes de lecture des reçus | `receipt/ReceiptExtractor.java` |
+| Fournisseur non compatible OpenAI | `pom.xml` et les classes ci-dessus |
+
 ## 7. Sécurité
 
 - JWT court et contrôle CSRF pour l'échange de session.
@@ -185,6 +236,17 @@ Avant de livrer : `mvn test`, puis un essai avec une image, un PDF et un gros fi
 - Écriture séparée des outils du modèle.
 - Le MCP ne doit jamais être exposé sur Internet.
 - Les questions, résultats d'outils et justificatifs sont envoyés aux fournisseurs d'IA : à valider pour la confidentialité des données.
+
+### Nettoyage du déploiement à prévoir
+
+`docker-compose.yml` contient des réglages que le code relu n'utilise pas. Vérifiez avant de les retirer :
+
+- **MCP :** `AXELOR_USERNAME`, `AXELOR_PASSWORD`, `MCP_API_KEY`, `MCP_JWT_SECRET`. Des identifiants inutilisés ne doivent pas être transmis.
+- **Agent :** `agent-db` et `DB_*`, variables `EMBEDDING_*`, `AGENT_API_KEY`, `AGENT_ADMIN_API_KEY`.
+- **Axelor :** `AGENT_API_KEY`, à retirer après déploiement des modules passés au jeton ; `-Dmail.debug=true`, trop verbeux en production.
+- **Images :** remplacer les tags `latest` et les tags réutilisés par des versions fixes.
+
+`AGENT_API_KEY` et `AGENT_ADMIN_API_KEY` sont déclarées obligatoires : retirez leurs lignes dans Compose avant de les supprimer du `.env`.
 
 ## 8. Forces, limites et feuille de route
 
