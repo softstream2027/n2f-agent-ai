@@ -60,7 +60,7 @@
     (PAGE ? '' : '<button class="close" type="button" aria-label="Fermer">✕</button>') + '</header>' +
     '<div class="msgs"></div>' +
     '<form><button class="attach" type="button" title="Joindre un justificatif" aria-label="Joindre un justificatif">📎</button>' +
-    '<input class="file" type="file" accept="image/*" hidden><textarea rows="1" placeholder="Posez votre question…" maxlength="2000"></textarea>' +
+    '<input class="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden><textarea rows="1" placeholder="Posez votre question…" maxlength="2000"></textarea>' +
     '<button class="send" type="submit">Envoyer</button></form>' +
     '</div></div>';
 
@@ -191,7 +191,7 @@
 
   // ---------- Scan de justificatif ----------
   var ERR = {
-    413: 'Image trop volumineuse.', 415: "Format d'image non pris en charge (JPEG, PNG ou WebP).",
+    413: 'Fichier trop volumineux (10 Mo maximum).', 415: 'Format non pris en charge (JPEG, PNG, WebP ou PDF).',
     429: 'Trop de requêtes, patientez un instant.', 502: "Le service est momentanément indisponible.",
     404: 'Ce justificatif a expiré, scannez-le à nouveau.'
   };
@@ -223,11 +223,17 @@
   // Si le navigateur ne sait pas la décoder, on envoie le fichier d'origine (JPEG/PNG/WebP <= 4 Mo) : le serveur
   // vérifie le contenu réel.
   async function shrink(file) {
+    var MAX_UPLOAD = 10 * 1024 * 1024;
+    // Un PDF n'est pas décodable comme une image : on l'envoie tel quel, l'agent le convertit.
+    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '')) {
+      if (file.size > MAX_UPLOAD) throw new Error('PDF trop volumineux (10 Mo maximum).');
+      return file;
+    }
     var img = null;
     try { img = await loadImage(file); } catch (e) { console.warn('[n2f-widget] décodage impossible', e); }
     if (!img) {
-      if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= 4 * 1024 * 1024) return file;
-      throw new Error("Image illisible par ce navigateur : utilisez une photo JPEG, PNG ou WebP.");
+      if (/^image\/(jpeg|png|webp)$/.test(file.type) && file.size <= MAX_UPLOAD) return file;
+      throw new Error("Fichier illisible par ce navigateur : utilisez une photo JPEG, PNG ou WebP, ou un PDF.");
     }
     var w = img.width || img.naturalWidth, h = img.height || img.naturalHeight;
     var scale = Math.min(1, 1600 / Math.max(w, h));
