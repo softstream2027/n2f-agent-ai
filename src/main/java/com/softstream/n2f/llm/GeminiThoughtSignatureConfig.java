@@ -9,6 +9,8 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.client.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +29,7 @@ import org.springframework.http.client.ClientHttpResponse;
 @Configuration
 public class GeminiThoughtSignatureConfig {
 
+  private static final Logger log = LoggerFactory.getLogger(GeminiThoughtSignatureConfig.class);
   private static final String HOST = "generativelanguage.googleapis.com";
   /** Valeur prévue par Google pour un appel dont la signature est inconnue. */
   private static final String FALLBACK = "skip_thought_signature_validator";
@@ -34,6 +37,7 @@ public class GeminiThoughtSignatureConfig {
 
   @Bean
   public RestClientCustomizer geminiThoughtSignatureCustomizer() {
+    log.info("Intercepteur thought_signature Gemini activé");
     Interceptor interceptor = new Interceptor();
     return builder -> builder.requestInterceptor(interceptor);
   }
@@ -73,7 +77,11 @@ public class GeminiThoughtSignatureConfig {
         for (JsonNode call : message.path("tool_calls")) {
           String signature = signatures.get(call.path("id").asText());
           // En appels parallèles, Gemini ne signe que le premier : pas de valeur de repli pour les suivants.
-          if (signature == null && position == 0) signature = FALLBACK;
+          if (signature == null && position == 0) {
+            signature = FALLBACK;
+            log.warn("Signature Gemini absente pour l'appel {}, valeur de repli utilisée",
+                call.path("id").asText());
+          }
           if (signature != null) {
             ((ObjectNode) call).putObject("extra_content").putObject("google").put("thought_signature", signature);
             changed = true;
