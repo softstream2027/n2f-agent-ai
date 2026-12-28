@@ -5,12 +5,14 @@ spring:
   ai:
     model:
       embedding: none          # pas de RAG dans le socle
-    openai:
-      base-url: ${LLM_BASE_URL:https://api.groq.com/openai}
-      api-key: ${GROQ_API_KEY}
-      chat.options:
-        model: ${LLM_MODEL:openai/gpt-oss-20b}   # doit supporter le tool calling (gpt-oss : oui)
-        temperature: 0.2
+    openai:   # client compatible OpenAI : suit le fournisseur choisi par LLM_PROVIDER
+      base-url: ${llm.providers.${llm.provider}.base-url}
+      api-key: ${llm.providers.${llm.provider}.api-key}
+      chat:
+        completions-path: ${llm.providers.${llm.provider}.completions-path}
+        options:
+          model: ${llm.providers.${llm.provider}.model}
+          temperature: ${llm.providers.${llm.provider}.temperature}
     mcp.client:
       request-timeout: 30s
       sse.connections.axelor.url: ${MCP_SERVER_URL:http://localhost:3000}
@@ -35,15 +37,6 @@ spring.servlet.multipart:
   max-file-size: 10MB      # l'image est réduite avant l'envoi au modèle
   max-request-size: 11MB
 receipt:
-  vision:
-    provider: ${AGENT_VISION_PROVIDER:groq}        # fournisseur principal : groq | gemini
-    fallback: ${AGENT_VISION_FALLBACK:gemini}      # secours si le principal échoue ; vide = aucun
-    groq.model: ${RECEIPT_MODEL:qwen/qwen3.8-27b}
-    gemini:
-      model: ${GEMINI_VISION_MODEL:gemini-3.5-flash}
-      api-key: ${GEMINI_API_KEY:}
-      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}
-      reasoning-effort: low
   max-bytes: 10485760
   ttl-minutes: 15
   expected-currency: ${RECEIPT_CURRENCY:}   # ex. EUR ou TND ; vide = pas de contrôle
@@ -68,6 +61,28 @@ spring.http.client:
 llm.monitor:
   log-success: ${LLM_LOG_SUCCESS:true}          # une ligne INFO par appel réussi (tokens, quota restant, bilan du jour)
   summary-interval: ${LLM_SUMMARY_INTERVAL:PT30M}  # bilan périodique (durée ISO-8601)
+
+# Fournisseur LLM unique (chat ET justificatifs) : gemini (défaut) ou groq, en minuscules. Aucun secours.
+llm.provider: ${LLM_PROVIDER:gemini}
+llm.providers:
+  gemini:
+    base-url: https://generativelanguage.googleapis.com/v1beta/openai
+    completions-path: /chat/completions
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    vision-model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+    temperature: 1.0
+    vision-temperature: 1.0
+    vision-reasoning-effort: low
+  groq:
+    base-url: https://api.groq.com/openai
+    completions-path: /v1/chat/completions
+    api-key: ${GROQ_API_KEY:}
+    model: ${GROQ_MODEL:openai/gpt-oss-20b}          # doit supporter le tool calling
+    vision-model: ${GROQ_VISION_MODEL:qwen/qwen3.8-27b}
+    temperature: 0.2
+    vision-temperature: 0.0
+    vision-reasoning-effort: ""
 
 # Telegram (désactivé par défaut). Webhook : https://<domaine-axelor>/agent/telegram/webhook (voir README)
 telegram:
