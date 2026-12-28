@@ -208,6 +208,33 @@
 
   function welcome() { addMsg('bot', 'Bonjour ! Posez-moi une question sur vos notes de frais.'); }
 
+  function addPdfButton(parent, id) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Télécharger le PDF';
+    b.onclick = async function () {
+      b.disabled = true;
+      b.textContent = 'Préparation du PDF…';
+      try {
+        var r = await api('/api/expenses/' + id + '/print');
+        if (!r.ok) throw new Error();
+        var url = URL.createObjectURL(await r.blob());
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'note-de-frais-' + id + '.pdf';
+        parent.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        b.textContent = 'Télécharger le PDF';
+      } catch (e) {
+        b.textContent = 'Échec, réessayer';
+      }
+      b.disabled = false;
+    };
+    parent.appendChild(b);
+  }
+
   async function send() {
     var text = input.value.trim();
     if (!text || busy) return;
@@ -226,7 +253,15 @@
       if (!r.ok) throw new Error(r.status === 429 ? 'Trop de requêtes, patientez un instant.'
           : r.status === 502 ? "L'assistant est momentanément indisponible."
           : 'Le service a répondu avec une erreur (' + r.status + ').');
-      fill(wait, (await r.json()).answer || '(réponse vide)');
+      var answer = (await r.json()).answer || '(réponse vide)';
+      // Les balises [[PDF:123]] deviennent des boutons de téléchargement.
+      var ids = [];
+      answer = answer.replace(/\[\[PDF:(\d+)\]\]/g, function (_, id) {
+        if (ids.indexOf(id) < 0) ids.push(id);
+        return '';
+      });
+      fill(wait, answer);
+      ids.forEach(function (id) { addPdfButton(wait, id); });
     } catch (e) {
       wait.classList.add('err');
       fill(wait, e.message || 'Erreur inattendue.');
